@@ -1,0 +1,130 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../auth/auth_controller.dart';
+import '../../business/business_controllers.dart';
+import '../../models/business.dart';
+import '../../widgets/auth_layout.dart';
+import '../../widgets/log_out_button.dart';
+import 'practice_section.dart';
+import 'services_section.dart';
+import 'staff_section.dart';
+
+enum OwnerSection {
+  services('Services', Icons.medical_services_outlined),
+  staff('Staff', Icons.people_outline),
+  practice('Practice', Icons.storefront_outlined);
+
+  const OwnerSection(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
+/// The owner's sections: a bottom bar on phones, a side rail on wide windows.
+class OwnerShell extends StatefulWidget {
+  const OwnerShell({
+    super.key,
+    required this.auth,
+    required this.controllers,
+    required this.business,
+  });
+
+  final AuthController auth;
+  final OwnerControllers controllers;
+  final Business business;
+
+  @override
+  State<OwnerShell> createState() => _OwnerShellState();
+}
+
+class _OwnerShellState extends State<OwnerShell> {
+  OwnerSection _section = OwnerSection.services;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controllers.services.load();
+    widget.controllers.staff.load();
+  }
+
+  /// Also picks up changes made on another device.
+  void _open(OwnerSection section) {
+    setState(() => _section = section);
+    final OwnerControllers(:services, :staff, :business) = widget.controllers;
+    switch (section) {
+      case OwnerSection.services:
+        services.refresh();
+      case OwnerSection.staff:
+        services.refresh();
+        staff.refresh();
+      case OwnerSection.practice:
+        business.refresh();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = MediaQuery.sizeOf(context).width >= AuthLayout.wideBreakpoint;
+    final OwnerShell(:auth, :controllers, :business) = widget;
+
+    final body = switch (_section) {
+      OwnerSection.services => ServicesSection(
+        controllers: controllers,
+        business: business,
+        openStaff: () => _open(OwnerSection.staff),
+      ),
+      OwnerSection.staff => StaffSection(
+        controllers: controllers,
+        business: business,
+        openServices: () => _open(OwnerSection.services),
+      ),
+      OwnerSection.practice => PracticeSection(
+        controllers: controllers,
+        business: business,
+      ),
+    };
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(business.name),
+        actions: [
+          LogOutButton(auth: auth, inAppBar: true),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: wide
+          ? Row(
+              children: [
+                NavigationRail(
+                  scrollable: true,
+                  labelType: NavigationRailLabelType.all,
+                  selectedIndex: _section.index,
+                  onDestinationSelected: (i) => _open(OwnerSection.values[i]),
+                  destinations: [
+                    for (final section in OwnerSection.values)
+                      NavigationRailDestination(
+                        icon: Icon(section.icon),
+                        label: Text(section.label),
+                      ),
+                  ],
+                ),
+                const VerticalDivider(width: 1),
+                Expanded(child: body),
+              ],
+            )
+          : body,
+      bottomNavigationBar: wide
+          ? null
+          : NavigationBar(
+              selectedIndex: _section.index,
+              onDestinationSelected: (i) => _open(OwnerSection.values[i]),
+              destinations: [
+                for (final section in OwnerSection.values)
+                  NavigationDestination(
+                    icon: Icon(section.icon),
+                    label: section.label,
+                  ),
+              ],
+            ),
+    );
+  }
+}

@@ -1,0 +1,222 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../api/api_exception.dart';
+import '../api/auth_api.dart';
+import '../models/user.dart';
+import '../error_messages.dart';
+import 'token_store.dart';
+
+sealed class AuthState {
+  const AuthState();
+}
+
+/// Checking whether a saved login still works.
+class AuthRestoring extends AuthState {
+  const AuthRestoring();
+}
+
+/// The saved login could not be checked. Nothing was erased.
+class AuthRestoreFailed extends AuthState {
+  const AuthRestoreFailed(this.message, {this.storageFailed = false});
+  final String message;
+
+  /// True when this device could not read the token at all.
+  final bool storageFailed;
+}
+
+class AuthSignedOut extends AuthState {
+  const AuthSignedOut({this.message});
+
+  /// Why the user was signed out, when it was not their choice.
+  final String? message;
+}
+
+class AuthSignedIn extends AuthState {
+  const AuthSignedIn(
+    this.user, {
+    required this.token,
+    this.savedOnDevice = true,
+  });
+
+  final User user;
+
+  /// Kept here as well, because saving it on the device can fail.
+  final String token;
+
+  /// False when the token could not be saved, so the next start needs a login.
+  final bool savedOnDevice;
+}
+
+class AuthController extends ChangeNotifier {
+  AuthController({required this._api, required this._tokenStore});
+
+  final AuthApi _api;
+  final TokenStore _tokenStore;
+
+  AuthState _state = const AuthRestoring();
+  AuthState get state => _state;
+
+  /// Goes up with every operation, so late answers to older ones are ignored.
+  int _operation = 0;
+
+  bool _loggingOut = false;
+  bool get loggingOut => _loggingOut;
+
+  void _setState(AuthState state) {
+    _state = state;
+    notifyListeners();
+  }
+
+  /// Checks the saved token with the server. Only a 401 erases it.
+  Future<void> restore() async {
+    if (_loggingOut) return;
+    final operation = ++_operation;
+    _setState(const AuthRestoring());
+    final result = await _restoredState(operation);
+    if (operation == _operation) _setState(result);
+  }
+
+  Future<AuthState> _restoredState(int operation) async {
+    final String? token;
+    try {
+      token = await _inOrder(_tokenStore.read);
+    } catch (_) {
+      // Plugins can throw Errors as well as Exceptions, notably on web.
+      return const AuthRestoreFailed(storageReadMessage, storageFailed: true);
+    }
+    if (token == null) return const AuthSignedOut();
+
+    try {
+      return AuthSignedIn(await _api.me(token), token: token);
+    } on ApiException catch (error) {
+      if (!error.isUnauthorized) {
+        return AuthRestoreFailed(restoreErrorMessage(error));
+      }
+      // A newer log in may have saved a new token; leave that one alone.
+      final deleted = await _tryDelete(when: () => operation == _operation);
+      if (!deleted) _cleanUpLater();
+      return const AuthSignedOut();
+    }
+  }
+
+  /// Throws an [ApiException] when the server refuses or cannot be reached.
+  Future<void> logIn({required String email, required String password}) =>
+      _start(() => _api.logIn(email: email, password: password));
+
+  /// Throws an [ApiException] when the server refuses or cannot be reached.
+  Future<void> signUp({
+    required String name,
+    required String email,
+    required String password,
+    required UserRole role,
+  }) => _start(
+    () => _api.signUp(name: name, email: email, password: password, role: role),
+  );
+
+  Future<void> _start(Future<AuthResult> Function() request) async {
+    final operation = ++_operation;
+    final result = await request();
+    if (operation != _operation) return;
+
+    var saved = true;
+    try {
+      await _inOrder(() async {
+        await _tokenStore.write(result.token);
+        _hasOldToken = false;
+      });
+    } catch (_) {
+      // The account is fine, so let the user in and tell them. A token from an
+      // earlier login must not stay behind, or that login would come back.
+      saved = false;
+      if (!await _tryDelete()) _cleanUpLater();
+    }
+    if (operation != _operation) return;
+    _setState(
+      AuthSignedIn(result.user, token: result.token, savedOnDevice: saved),
+    );
+  }
+
+  /// Returns false, and changes nothing, when a saved token could not be
+  /// erased. When storage was already failing it signs out regardless, so the
+  /// user is never stuck.
+  Future<bool> logOut() async {
+    if (_loggingOut) return true;
+    final storageAlreadyFailed = switch (_state) {
+      AuthRestoreFailed(:final storageFailed) => storageFailed,
+      AuthSignedIn(:final savedOnDevice) => !savedOnDevice,
+      _ => false,
+    };
+    return _signOut(force: storageAlreadyFailed);
+  }
+
+  /// Signs out after the server refused the token of [session]. Does nothing
+  /// when a newer session has started, so a late answer cannot end that one.
+  Future<void> expireSession(AuthSignedIn session) async {
+    if (_loggingOut || !identical(_state, session)) return;
+    await _signOut(force: true, message: sessionExpiredMessage);
+  }
+
+  Future<bool> _signOut({required bool force, String? message}) async {
+    _operation++;
+    _loggingOut = true;
+    notifyListeners();
+
+    final deleted = await _tryDelete();
+    if (!deleted && force) _cleanUpLater();
+    _loggingOut = false;
+    final signedOut = deleted || force;
+    _setState(signedOut ? AuthSignedOut(message: message) : _state);
+    return signedOut;
+  }
+
+  /// Runs storage work one at a time, so that a slow delete can never erase a
+  /// token that was written after it.
+  Future<T> _inOrder<T>(Future<T> Function() work) {
+    final result = _storageQueue.then((_) => work());
+    _storageQueue = result.then((_) {}, onError: (_) {});
+    return result;
+  }
+
+  Future<void> _storageQueue = Future.value();
+
+  /// Returns false when a token may still be on the device. [when] is checked
+  /// at the last moment; if it no longer holds, nothing is deleted.
+  Future<bool> _tryDelete({bool Function()? when}) => _inOrder(() async {
+    if (when != null && !when()) return true;
+    try {
+      await _tokenStore.delete();
+      _hasOldToken = false;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  });
+
+  static const cleanUpInterval = Duration(seconds: 15);
+
+  /// True while a token of an earlier login may still be on the device.
+  bool _hasOldToken = false;
+  Timer? _cleanUpTimer;
+
+  /// Keeps trying to erase the old token, until that works or a newer token
+  /// has replaced it.
+  void _cleanUpLater() {
+    if (_disposed) return;
+    _hasOldToken = true;
+    _cleanUpTimer?.cancel();
+    _cleanUpTimer = Timer(cleanUpInterval, () async {
+      if (!await _tryDelete(when: () => _hasOldToken)) _cleanUpLater();
+    });
+  }
+
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _cleanUpTimer?.cancel();
+    super.dispose();
+  }
+}
