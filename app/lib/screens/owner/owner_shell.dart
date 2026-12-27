@@ -49,6 +49,11 @@ class _OwnerShellState extends State<OwnerShell> {
   /// Also picks up changes made on another device.
   void _open(OwnerSection section) {
     setState(() => _section = section);
+    _refresh(section);
+  }
+
+  void _refresh(OwnerSection section) {
+    if (!mounted) return;
     final OwnerControllers(:services, :staff, :business) = widget.controllers;
     switch (section) {
       case OwnerSection.services:
@@ -58,6 +63,8 @@ class _OwnerShellState extends State<OwnerShell> {
         staff.refresh();
       case OwnerSection.practice:
         business.refresh();
+        services.refresh();
+        staff.refresh();
     }
   }
 
@@ -80,6 +87,9 @@ class _OwnerShellState extends State<OwnerShell> {
       OwnerSection.practice => PracticeSection(
         controllers: controllers,
         business: business,
+        openServices: () => _open(OwnerSection.services),
+        openStaff: () => _open(OwnerSection.staff),
+        refresh: () => _refresh(OwnerSection.practice),
       ),
     };
 

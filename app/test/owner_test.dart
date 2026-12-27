@@ -223,7 +223,8 @@ void main() {
     await tapText(tester, 'Edit hours');
     expect(find.text('These times overlap'), findsOneWidget);
     await save(tester);
-    expect(find.textContaining('fix the mistakes'), findsOneWidget);
+    // The mistake itself says what is wrong, and gets the focus.
+    expect(find.text('These times overlap'), findsOneWidget);
     expect(backend.log.where((line) => line.startsWith('PUT')), isEmpty);
 
     await tapOn(tester, find.byTooltip('Remove Monday 12:00 PM to 5:00 PM'));
@@ -290,6 +291,7 @@ void main() {
     expect(find.text('Saving...'), findsOneWidget);
     hold.complete();
     await tester.pumpAndSettle();
+    backend.forgetRechecks();
     // The list is checked before anything is sent a second time.
     expect(backend.log, ['GET /business/services', 'POST /business/services']);
     expect(practice.services, hasLength(1));
@@ -341,7 +343,7 @@ void main() {
     expect(find.text('Welcome back to BookEasy.'), findsOneWidget);
   });
 
-  testWidgets('a load error offers Retry and Log out', (tester) async {
+  testWidgets('a load error offers Try again and Log out', (tester) async {
     practice.setUp();
     backend.intercept = (request) => request.url.path.endsWith('/business')
         ? FakeBackend.error(500, 'INTERNAL_ERROR')
@@ -350,7 +352,7 @@ void main() {
     expect(find.textContaining('went wrong'), findsOneWidget);
     expect(find.text('Log out'), findsOneWidget);
     backend.intercept = null;
-    await tapText(tester, 'Retry');
+    await tapText(tester, 'Try again');
     expect(find.text('Bright Dental'), findsOneWidget);
   });
 
@@ -364,7 +366,7 @@ void main() {
     await tapText(tester, 'Remove');
     expect(find.textContaining('could not reach'), findsOneWidget);
     backend.offline = false;
-    await tapText(tester, 'Remove');
+    await tapText(tester, 'Try again');
     expect(find.text('Cleaning'), findsNothing);
   });
 
@@ -376,7 +378,7 @@ void main() {
     await tapText(tester, 'Add your first service');
     await tester.enterText(field('Name'), 'Cleaning');
     await tester.enterText(field('Price in PKR'), '10');
-    backend.forced = FakeBackend.error(401, 'UNAUTHORIZED');
+    backend.forced = FakeBackend.error(401, 'SESSION_EXPIRED');
     await save(tester);
     expect(find.textContaining('login has expired'), findsOneWidget);
     expect(find.text('Welcome back to BookEasy.'), findsOneWidget);
@@ -570,6 +572,7 @@ void main() {
     backend.addUser(name: 'Omar', email: 'omar@example.com', role: 'owner');
     backend.businessOf('omar@example.com').setUp(name: 'Omar Dental');
     await start(tester);
+    final sentBefore = backend.requests.length;
     final hold = backend.hold = Completer<void>();
     await openSection(tester, 'Practice'); // Loads the practice again.
     final heldRequests = backend.requests.length;
@@ -588,12 +591,12 @@ void main() {
         return null;
       }
       refused++;
-      return FakeBackend.error(401, 'UNAUTHORIZED');
+      return FakeBackend.error(401, 'SESSION_EXPIRED');
     };
     hold.complete();
     await tester.pumpAndSettle();
-    expect(heldRequests, greaterThan(0));
-    expect(refused, 1);
+    expect(refused, heldRequests - sentBefore);
+    expect(refused, greaterThan(0));
     expect(find.text('Omar Dental'), findsOneWidget);
     expect(store.token, FakeBackend.tokenFor('omar@example.com'));
   });
@@ -717,10 +720,242 @@ void main() {
     });
   }
 
+  testWidgets('the most services and staff is explained', (tester) async {
+    practice.setUp();
+    final services = [for (var i = 0; i < 100; i++) practice.addService('S$i')];
+    for (var i = 0; i < 50; i++) {
+      practice.addStaff('Dr. $i');
+    }
+    await start(tester);
+    await tapText(tester, 'Add service');
+    await tester.enterText(field('Name'), 'Cleaning');
+    await tester.enterText(field('Price in PKR'), '10');
+    await save(tester);
+    expect(find.textContaining('already has 100 services'), findsOneWidget);
+    expect(find.textContaining('frees a place'), findsOneWidget);
+    expect(find.text('Cleaning'), findsOneWidget);
+    expect(practice.services, hasLength(100));
+
+    // A place was freed on another device, so the same form can be saved.
+    practice.services.removeWhere((service) => service['id'] == services.first);
+    await save(tester);
+    expect(practice.services.last['name'], 'Cleaning');
+    expect(practice.services, hasLength(100));
+
+    await openSection(tester, 'Staff');
+    await tapText(tester, 'Add staff');
+    await tester.enterText(field('Name'), 'Dr. Sara');
+    await tester.pumpAndSettle(); // Typing scrolls to the field first.
+    await save(tester);
+    expect(find.textContaining('already has 50 staff members'), findsOneWidget);
+    expect(find.text('Dr. Sara'), findsOneWidget);
+    expect(practice.staff, hasLength(50));
+  });
+
+  group('being found by customers', () {
+    testWidgets('the code is shown large and can be copied', (tester) async {
+      practice.setUp();
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await start(tester);
+      await openSection(tester, 'Practice');
+      expect(tester.getSize(find.text('ABC234')).height, greaterThan(40));
+      expect(
+        tester.widget<Text>(find.text('ABC234')).semanticsLabel,
+        'A B C 2 3 4',
+      );
+      await tapText(tester, 'Copy');
+      expect(copied, 'ABC234');
+      expect(find.text('Code copied'), findsOneWidget);
+    });
+
+    testWidgets('each missing step is explained until the preview opens', (
+      tester,
+    ) async {
+      practice.setUp();
+      await start(tester);
+      await openSection(tester, 'Practice');
+      expect(
+        find.text('Customers cannot find your practice yet'),
+        findsOneWidget,
+      );
+      expect(find.text('Preview'), findsNothing);
+
+      await tapText(tester, 'Go to services');
+      await tapText(tester, 'Add your first service');
+      await tester.enterText(field('Name'), 'Cleaning');
+      await tester.enterText(field('Price in PKR'), '10');
+      await save(tester);
+      await openSection(tester, 'Practice');
+      expect(find.textContaining('add a staff member'), findsOneWidget);
+
+      practice.addStaff('Dr. Sara'); // On another device, with no services.
+      await tapText(tester, 'Go to staff');
+      await openSection(tester, 'Practice');
+      expect(find.textContaining('None of your staff offers'), findsOneWidget);
+
+      await tapText(tester, 'Go to staff');
+      await tapText(tester, 'Dr. Sara');
+      await tapText(tester, 'Edit name and services');
+      await tapText(tester, 'Cleaning');
+      await save(tester);
+      await back(tester);
+      await openSection(tester, 'Practice');
+
+      await tapText(tester, 'Set hours for Dr. Sara');
+      await tapText(tester, 'Set hours');
+      await tapOn(tester, find.text('Add hours').first);
+      await save(tester);
+      await back(tester);
+      // Right at once, without opening the section again.
+      expect(find.text('Customers can find your practice'), findsOneWidget);
+
+      await tapText(tester, 'Preview');
+      expect(find.text('This is what customers see.'), findsOneWidget);
+      expect(find.text('Bright Dental'), findsOneWidget);
+      expect(find.text('30 min - PKR 10'), findsOneWidget);
+    });
+
+    testWidgets('a removed service is noticed at once', (tester) async {
+      practice.setUpBookable();
+      await start(tester);
+      await tapOn(tester, find.byTooltip('Remove Cleaning'));
+      await tapOn(tester, find.text('Remove'));
+      // Only the check after the removal has an answer.
+      final hold = backend.hold = Completer<void>();
+      await openSection(tester, 'Practice');
+      expect(find.textContaining('First, add a service'), findsOneWidget);
+      hold.complete();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a failed check says so and can be repeated', (tester) async {
+      practice.setUpBookable();
+      await start(tester);
+      backend.intercept = (request) =>
+          request.method == 'GET' && request.url.path == '/api/business'
+          ? FakeBackend.error(500, 'INTERNAL_ERROR')
+          : null;
+      await tapOn(tester, find.byTooltip('Remove Cleaning'));
+      await tapOn(tester, find.text('Remove'));
+      await openSection(tester, 'Practice');
+      expect(find.text('We could not check your practice'), findsOneWidget);
+      expect(find.text('Preview'), findsNothing);
+      backend.intercept = null;
+      await tapText(tester, 'Try again');
+      expect(
+        find.text('Customers cannot find your practice yet'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a preview that is gone leads back and checks again', (
+      tester,
+    ) async {
+      practice.setUpBookable();
+      await start(tester);
+      await openSection(tester, 'Practice');
+      practice.hours.clear(); // On another device.
+      await tapText(tester, 'Preview');
+      expect(find.text('This practice is not available'), findsOneWidget);
+      await tapText(tester, 'Back to your practice');
+      expect(find.textContaining('has working hours'), findsOneWidget);
+    });
+
+    testWidgets('system Back from the preview checks again', (tester) async {
+      practice.setUpBookable();
+      await start(tester);
+      await openSection(tester, 'Practice');
+      await tapText(tester, 'Preview');
+      practice.hours.clear(); // The open preview does not know this.
+      await back(tester);
+      expect(find.textContaining('has working hours'), findsOneWidget);
+
+      practice.addHours(practice.staff.first['id']! as String);
+      await openSection(tester, 'Practice');
+      practice.hours.clear();
+      await tapText(tester, 'Preview');
+      expect(find.text('This practice is not available'), findsOneWidget);
+      await back(tester);
+      expect(find.textContaining('has working hours'), findsOneWidget);
+    });
+
+    testWidgets('an old status is not shown as a fact', (tester) async {
+      practice.setUpBookable();
+      await start(tester);
+      backend.offline = true;
+      await openSection(tester, 'Practice');
+      expect(find.text('We could not check your practice'), findsOneWidget);
+      expect(find.text('Customers can find your practice'), findsNothing);
+      backend.offline = false;
+      await tapText(tester, 'Try again');
+      expect(find.text('Customers can find your practice'), findsOneWidget);
+    });
+
+    testWidgets('old lists do not name a missing step', (tester) async {
+      practice.setUp();
+      await start(tester);
+      backend.intercept = (request) =>
+          request.url.path == '/api/business/services'
+          ? FakeBackend.error(500, 'INTERNAL_ERROR')
+          : null;
+      await openSection(tester, 'Practice');
+      expect(find.textContaining('First, add a service'), findsNothing);
+      expect(find.textContaining('You need a service'), findsOneWidget);
+    });
+
+    testWidgets('a running check is never called a failure', (tester) async {
+      practice.setUpBookable();
+      await start(tester);
+      final first = Completer<void>();
+      backend.loseAnswer = (request) {
+        if (request.method == 'DELETE') backend.hold = first;
+        return false;
+      };
+      await tapOn(tester, find.byTooltip('Remove Cleaning'));
+      await tapOn(tester, find.text('Remove'));
+      final second = backend.hold = Completer<void>();
+      await openSection(tester, 'Practice');
+      expect(find.text('Checking your practice'), findsOneWidget);
+      first.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Checking your practice'), findsOneWidget);
+      second.complete();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('First, add a service'), findsOneWidget);
+    });
+
+    testWidgets('saving the details also answers the check', (tester) async {
+      practice.setUpBookable();
+      await start(tester);
+      backend.offline = true;
+      await openSection(tester, 'Practice');
+      backend.offline = false;
+      await tapText(tester, 'Edit details');
+      await tester.enterText(field('Practice name'), 'New Name');
+      await save(tester);
+      expect(find.text('Customers can find your practice'), findsOneWidget);
+    });
+  });
+
   testWidgets('customers never call the owner API', (tester) async {
     backend.addUser(role: 'customer');
     await start(tester);
-    expect(find.text('Customer account'), findsOneWidget);
-    expect(backend.log, ['GET /me']);
+    expect(find.text('Find a dentist'), findsOneWidget);
+    expect(backend.log, ['GET /me', 'GET /practices']);
   });
 }

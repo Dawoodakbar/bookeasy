@@ -40,8 +40,13 @@ class PlainDate implements Comparable<PlainDate> {
   bool isBefore(PlainDate other) => compareTo(other) < 0;
 
   /// Such as `Mon 4 Jan 2027`.
-  String get label =>
-      '${_weekdays[_utc.weekday - 1]} $day ${_months[month - 1]} $year';
+  String get label => '$weekdayLabel $dayAndMonth $year';
+
+  /// Such as `Mon`.
+  String get weekdayLabel => _weekdays[_utc.weekday - 1];
+
+  /// Such as `4 Jan`.
+  String get dayAndMonth => '$day ${_months[month - 1]}';
 
   static const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   static const _months = [

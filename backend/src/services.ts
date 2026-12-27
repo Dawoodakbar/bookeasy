@@ -3,8 +3,9 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import { currentBusiness } from './currentBusiness.js';
 import { changeBusiness } from './database.js';
-import { notFound } from './errors.js';
-import { nameText, parseBody, pathId } from './validation.js';
+import { ApiError } from './errors.js';
+import { requireNoAppointments, requireRoom } from './limits.js';
+import { nameText, parseInput, pathId } from './validation.js';
 
 interface Service {
   id: string;
@@ -16,15 +17,14 @@ interface Service {
 const DURATION = 'Duration must be 5 to 480 minutes, in steps of 5';
 const PRICE = 'Price must be a whole number from 0 to 100000000';
 
-const serviceBody = z.object({
-  name: nameText,
-  durationMin: z.int(DURATION).min(5, DURATION).max(480, DURATION).multipleOf(5, DURATION),
-  priceCents: z.int(PRICE).min(0, PRICE).max(100_000_000, PRICE),
-});
+export const durationMin = z.int(DURATION).min(5, DURATION).max(480, DURATION).multipleOf(5, DURATION);
+export const priceCents = z.int(PRICE).min(0, PRICE).max(100_000_000, PRICE);
+
+const serviceBody = z.object({ name: nameText, durationMin, priceCents });
 
 const COLUMNS = 'id, name, duration_min AS "durationMin", price_cents AS "priceCents"';
 
-export function serviceRoutes(pool: Pool): Router {
+export function serviceRoutes(pool: Pool, now: () => Date): Router {
   const router = Router();
 
   router.get('/', async (_req, res) => {
@@ -37,39 +37,49 @@ export function serviceRoutes(pool: Pool): Router {
   });
 
   router.post('/', async (req, res) => {
-    const input = parseBody(serviceBody, req.body);
-    const { rows } = await pool.query<Service>(
-      `INSERT INTO services (business_id, name, duration_min, price_cents) VALUES ($1, $2, $3, $4)
-       RETURNING ${COLUMNS}`,
-      [currentBusiness(res).id, input.name, input.durationMin, input.priceCents],
-    );
-    res.status(201).json({ service: rows[0] });
+    const input = await parseInput(serviceBody, req.body);
+    const businessId = currentBusiness(res).id;
+    const service = await changeBusiness(pool, businessId, async (db) => {
+      await requireRoom(db, 'services', businessId);
+      const { rows } = await db.query<Service>(
+        `INSERT INTO services (business_id, name, duration_min, price_cents) VALUES ($1, $2, $3, $4)
+         RETURNING ${COLUMNS}`,
+        [businessId, input.name, input.durationMin, input.priceCents],
+      );
+      return rows[0];
+    });
+    res.status(201).json({ service });
   });
 
   router.put('/:id', async (req, res) => {
-    const id = pathId(req.params.id);
-    const input = parseBody(serviceBody, req.body);
-    const { rows } = await pool.query<Service>(
-      `UPDATE services SET name = $3, duration_min = $4, price_cents = $5
-       WHERE id = $1 AND business_id = $2 AND archived_at IS NULL
-       RETURNING ${COLUMNS}`,
-      [id, currentBusiness(res).id, input.name, input.durationMin, input.priceCents],
-    );
-    if (!rows[0]) throw notFound();
-    res.json({ service: rows[0] });
+    const id = pathId(req.params.id, 'SERVICE_NOT_FOUND');
+    const input = await parseInput(serviceBody, req.body);
+    const businessId = currentBusiness(res).id;
+    const service = await changeBusiness(pool, businessId, async (db) => {
+      const { rows } = await db.query<Service>(
+        `UPDATE services SET name = $3, duration_min = $4, price_cents = $5
+         WHERE id = $1 AND business_id = $2 AND archived_at IS NULL
+         RETURNING ${COLUMNS}`,
+        [id, businessId, input.name, input.durationMin, input.priceCents],
+      );
+      if (!rows[0]) throw new ApiError('SERVICE_NOT_FOUND');
+      return rows[0];
+    });
+    res.json({ service });
   });
 
   router.delete('/:id', async (req, res) => {
-    const id = pathId(req.params.id);
+    const id = pathId(req.params.id, 'SERVICE_NOT_FOUND');
     const businessId = currentBusiness(res).id;
-    // Takes turns with saving staff, so a service cannot be assigned while it is being archived.
+    // Takes turns with saving staff and booking, so nobody uses a service while it is being archived.
     await changeBusiness(pool, businessId, async (db) => {
       const { rowCount } = await db.query(
         `UPDATE services SET archived_at = now()
          WHERE id = $1 AND business_id = $2 AND archived_at IS NULL`,
         [id, businessId],
       );
-      if (!rowCount) throw notFound();
+      if (!rowCount) throw new ApiError('SERVICE_NOT_FOUND');
+      await requireNoAppointments(db, 'service_id', id, now()); // Undoes the archiving.
     });
     res.status(204).end();
   });

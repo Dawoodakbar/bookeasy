@@ -6,13 +6,8 @@ import '../../business/business_validators.dart';
 import '../../business/week.dart';
 import '../../models/work_period.dart';
 import '../../widgets/editor_screen.dart';
-
-/// Shows minutes after midnight the way this device writes times.
-String formatMinutes(BuildContext context, int minutes) =>
-    MaterialLocalizations.of(context).formatTimeOfDay(
-      TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60),
-      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-    );
+import '../../widgets/form_controller.dart';
+import '../../widgets/time_format.dart';
 
 /// Edits a whole week of working hours and saves it in one go.
 class HoursForm extends StatefulWidget {
@@ -25,6 +20,7 @@ class HoursForm extends StatefulWidget {
 }
 
 class _HoursFormState extends State<HoursForm> {
+  final _form = FormController();
   late final List<WorkPeriod> _initial;
   late List<WorkPeriod> _week;
 
@@ -34,7 +30,21 @@ class _HoursFormState extends State<HoursForm> {
     _week = _initial = sortPeriods(widget.hours.value ?? const []);
   }
 
-  void _change(List<WorkPeriod> week) => setState(() => _week = week);
+  @override
+  void dispose() {
+    _form.dispose();
+    super.dispose();
+  }
+
+  void _change(List<WorkPeriod> week) {
+    setState(() => _week = week);
+    _form['workingHours'].changed();
+    for (final weekday in displayedWeekdays) {
+      if (validateDay(week.onDay(weekday)) == null) {
+        _form[weekdayNames[weekday]].changed();
+      }
+    }
+  }
 
   Future<void> _pickTime(WorkPeriod period, {required bool isStart}) async {
     final minutes = isStart ? period.start : period.end;
@@ -66,6 +76,7 @@ class _HoursFormState extends State<HoursForm> {
 
   @override
   Widget build(BuildContext context) => EditorScreen<void>(
+    form: _form,
     title: 'Weekly hours',
     dirty: !listEquals(sortPeriods(_week), _initial),
     onChanged: () => setState(() {}),
@@ -76,8 +87,31 @@ class _HoursFormState extends State<HoursForm> {
         'without hours is closed.',
       ),
       const SizedBox(height: 16),
+      _serverError(context),
       for (final weekday in displayedWeekdays) _day(context, weekday),
     ],
+  );
+
+  /// The server checks the week as a whole, so it does not name a day.
+  Widget _serverError(BuildContext context) => FormField<void>(
+    key: _form['workingHours'].key,
+    validator: _form['workingHours'].check(),
+    builder: (field) => switch (field.errorText) {
+      final error? => Focus(
+        focusNode: _form['workingHours'].focus,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              error,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        ),
+      ),
+      null => const SizedBox.shrink(),
+    },
   );
 
   Widget _day(BuildContext context, int weekday) {
@@ -85,14 +119,16 @@ class _HoursFormState extends State<HoursForm> {
     final name = weekdayNames[weekday];
     final periods = _week.onDay(weekday);
     final error = validateDay(periods);
+    final day = _form[name];
 
     return Card.outlined(
       margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: FormField<void>(
+          key: day.key,
           // The mistake is always visible; this only stops saving it.
-          validator: (_) => validateDay(_week.onDay(weekday)),
+          validator: day.check((_) => validateDay(_week.onDay(weekday))),
           builder: (_) => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -105,7 +141,13 @@ class _HoursFormState extends State<HoursForm> {
                   padding: EdgeInsets.symmetric(vertical: 8),
                   child: Text('Closed'),
                 ),
-              for (final period in periods) _period(context, name, period),
+              for (final (index, period) in periods.indexed)
+                _period(
+                  context,
+                  name,
+                  period,
+                  focus: index == 0 ? day.focus : null,
+                ),
               if (error != null)
                 Semantics(
                   liveRegion: true,
@@ -144,10 +186,16 @@ class _HoursFormState extends State<HoursForm> {
     );
   }
 
-  Widget _period(BuildContext context, String day, WorkPeriod period) {
+  Widget _period(
+    BuildContext context,
+    String day,
+    WorkPeriod period, {
+    FocusNode? focus,
+  }) {
     Widget time(String label, int minutes, {required bool isStart}) {
       final text = formatMinutes(context, minutes);
       return OutlinedButton(
+        focusNode: isStart ? focus : null,
         onPressed: () => _pickTime(period, isStart: isStart),
         child: Text(text, semanticsLabel: '$day $label, $text'),
       );

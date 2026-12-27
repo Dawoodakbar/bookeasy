@@ -1,67 +1,25 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
-import { createToken } from '../src/auth.js';
-import { base, call, errorBody, pool, SECRET, startApp, startDefaultApp, stopApps } from './testApp.js';
+import {
+  addService,
+  addStaff,
+  call,
+  cleaning,
+  dental,
+  expectError,
+  inOrder,
+  newOwner,
+  newUser,
+  pool,
+  startApp,
+  startDefaultApp,
+  stopApps,
+  type Api,
+} from './testApp.js';
 
-const dental = { name: 'Smile Dental', address: '1 Main St', timezone: 'Asia/Karachi', currency: 'PKR' };
-const cleaning = { name: 'Cleaning', durationMin: 30, priceCents: 5000 };
 const week = [{ weekday: 1, startTime: '09:00', endTime: '17:00' }];
+const CODE = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/;
 const farOff = { startDate: '2090-01-01', endDate: '2090-01-02' };
-
-type Api = (method: string, path: string, body?: unknown, root?: string) => ReturnType<typeof call>;
-
-/** Adds a user directly (sign up has its own tests) and returns a function that calls the API as them. */
-async function newUser(role: 'customer' | 'owner'): Promise<Api> {
-  const { rows } = await pool.query(
-    "INSERT INTO users (name, email, password_hash, role) VALUES ('Test', $1, 'x', $2) RETURNING id",
-    [`${randomUUID()}@example.test`, role],
-  );
-  const headers = { Authorization: `Bearer ${createToken(rows[0].id, SECRET)}` };
-  return (method, path, body, root = base) => call(method, `/api${path}`, body, headers, root);
-}
-
-async function newOwner(details = dental): Promise<Api> {
-  const api = await newUser('owner');
-  expect((await api('POST', '/business', details)).status).toBe(201);
-  return api;
-}
-const addService = async (api: Api, change = {}) =>
-  (await api('POST', '/business/services', { ...cleaning, ...change })).body.service;
-const addStaff = async (api: Api, serviceIds: string[] = [], name = 'Dr. Sara') =>
-  (await api('POST', '/business/staff', { name, serviceIds })).body.staffMember;
-
-const expectError = (res: { status: number; body: unknown }, status: number, code: string) =>
-  expect([res.status, res.body]).toEqual([status, errorBody(code)]);
-
-/** Waits until this many database connections are waiting for a lock. */
-async function waitForBlocked(count: number) {
-  for (let i = 0; i < 200; i++) {
-    const { rows } = await pool.query(
-      "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
-    );
-    if (rows[0].n >= count) return;
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-  throw new Error(`Never saw ${count} waiting requests`);
-}
-
-/** Makes requests queue up in the given order behind a lock on every business, then lets them go. */
-async function inOrder(...requests: (() => ReturnType<typeof call>)[]) {
-  const blocker = await pool.connect();
-  const started: ReturnType<typeof call>[] = [];
-  try {
-    await blocker.query('BEGIN');
-    await blocker.query('SELECT 1 FROM businesses FOR NO KEY UPDATE');
-    for (const request of requests) {
-      started.push(request());
-      await waitForBlocked(started.length);
-    }
-  } finally {
-    await blocker.query('ROLLBACK');
-    blocker.release();
-  }
-  return Promise.all(started);
-}
 
 beforeAll(startDefaultApp);
 beforeEach(() => pool.query('TRUNCATE users CASCADE'));
@@ -90,27 +48,32 @@ describe('access', () => {
   test.each([...PATHS, ['POST', '/business', dental], ['GET', '/timezones']] as typeof PATHS)(
     '%s %s needs a token',
     async (method, path, body) => {
-      expectError(await call(method, `/api${path}`, body), 401, 'UNAUTHORIZED');
+      expectError(await call(method, `/api${path}`, body), 401, 'LOGIN_REQUIRED');
     },
   );
 
   test('a customer gets 403 everywhere under /business', async () => {
     const customer = await newUser('customer');
     for (const [method, path, body] of [...PATHS, ['POST', '/business', dental] as const]) {
-      expectError(await customer(method, path, body), 403, 'FORBIDDEN');
+      expectError(await customer(method, path, body), 403, 'OWNERS_ONLY');
     }
-    expectError(await customer('POST', '/business', {}), 403, 'FORBIDDEN');
+    expectError(await customer('POST', '/business', {}), 403, 'OWNERS_ONLY');
   });
 
   test('an owner without a business gets 404 everywhere except POST /business', async () => {
     const owner = await newUser('owner');
     for (const [method, path, body] of PATHS) {
-      expectError(await owner(method, path, body), 404, 'NOT_FOUND');
+      expectError(await owner(method, path, body), 404, 'BUSINESS_NOT_SET_UP');
     }
   });
 
   // Each entry builds the path for a staff, service or time-off ID and is tried with every kind of bad ID.
   type Ids = { staff: string; service: string; timeOff: string };
+  const NOT_FOUND = {
+    staff: 'STAFF_NOT_FOUND',
+    service: 'SERVICE_NOT_FOUND',
+    timeOff: 'TIME_OFF_NOT_FOUND',
+  } as const;
   const ID_PATHS: [string, keyof Ids, (ids: Ids) => string, unknown?][] = [
     ['PUT', 'service', (i) => `/services/${i.service}`, { ...cleaning, name: 'Hacked' }],
     ['DELETE', 'service', (i) => `/services/${i.service}`],
@@ -145,17 +108,18 @@ describe('access', () => {
     const before = await everything();
     const bad = [other.ids[kind], randomUUID(), 'nope', '1', `${mine.ids[kind]}x`, '%00', '%zz', "'--"];
     for (const id of bad) {
-      expectError(await mine.api(method, `/business${path({ ...mine.ids, [kind]: id })}`, body), 404, 'NOT_FOUND');
+      const res = await mine.api(method, `/business${path({ ...mine.ids, [kind]: id })}`, body);
+      expectError(res, 404, id === '%zz' ? 'PATH_NOT_FOUND' : NOT_FOUND[kind]);
     }
     // Everything on the path belongs to the other owner.
-    expectError(await mine.api(method, `/business${path(other.ids)}`, body), 404, 'NOT_FOUND');
+    expectError(await mine.api(method, `/business${path(other.ids)}`, body), 404, NOT_FOUND[kind === 'timeOff' ? 'staff' : kind]);
     expect(await everything()).toEqual(before);
   });
 
   test('a time-off ID of a colleague does not work under another staff member', async () => {
     const { api, ids } = await fullBusiness();
     const colleague = await addStaff(api, [], 'Dr. Lee');
-    expectError(await api('DELETE', `/business/staff/${colleague.id}/time-off/${ids.timeOff}`), 404, 'NOT_FOUND');
+    expectError(await api('DELETE', `/business/staff/${colleague.id}/time-off/${ids.timeOff}`), 404, 'TIME_OFF_NOT_FOUND');
   });
 
   test.each(ID_PATHS.filter(([, kind]) => kind !== 'timeOff'))(
@@ -164,7 +128,7 @@ describe('access', () => {
       const { api, ids } = await fullBusiness();
       const folder = kind === 'staff' ? 'staff' : 'services';
       expect((await api('DELETE', `/business/${folder}/${ids[kind]}`)).status).toBe(204);
-      expectError(await api(method, `/business${path(ids)}`, body), 404, 'NOT_FOUND');
+      expectError(await api(method, `/business${path(ids)}`, body), 404, NOT_FOUND[kind]);
     },
   );
 
@@ -197,13 +161,73 @@ describe('business', () => {
     const api = await newUser('owner');
     const created = await api('POST', '/business', { ...dental, name: '  Smile Dental ' });
     expect(created.status).toBe(201);
-    expect(created.body).toEqual({ business: { id: expect.any(String), ...dental } });
+    expect(created.body).toEqual({
+      business: { id: expect.any(String), ...dental, code: expect.stringMatching(CODE), bookable: false },
+    });
     expect(await api('GET', '/business')).toMatchObject({ status: 200, body: created.body });
 
     const change = { name: 'New', address: 'Floor 2\nRoad 5', timezone: 'Europe/London', currency: 'GBP' };
     const updated = await api('PUT', '/business', change);
-    expect([updated.status, updated.body]).toEqual([200, { business: { id: created.body.business.id, ...change } }]);
+    expect([updated.status, updated.body]).toEqual([200, { business: { ...created.body.business, ...change } }]);
     expect((await api('GET', '/business')).body).toEqual(updated.body);
+  });
+
+  test('code and bookable are set by the server and ignored if sent', async () => {
+    const api = await newUser('owner');
+    const sent = { ...dental, code: 'AAAAAA', bookable: true };
+    const { business } = (await api('POST', '/business', sent)).body;
+    expect(business.code).not.toBe('AAAAAA');
+    expect(business.bookable).toBe(false);
+    expect((await api('PUT', '/business', sent)).body).toEqual({ business });
+  });
+
+  test('bookable follows working hours, services and archiving', async () => {
+    const api = await newOwner();
+    const bookable = async () => (await api('GET', '/business')).body.business.bookable;
+    const service = await addService(api);
+    const sara = await addStaff(api, [service.id]);
+    expect(await bookable()).toBe(false);
+    await api('PUT', `/business/staff/${sara.id}/working-hours`, { workingHours: week });
+    expect(await bookable()).toBe(true);
+    expect((await api('PUT', '/business', dental)).body.business.bookable).toBe(true);
+    await api('PUT', `/business/staff/${sara.id}`, { name: 'Dr. Sara', serviceIds: [] });
+    expect(await bookable()).toBe(false);
+    await api('PUT', `/business/staff/${sara.id}`, { name: 'Dr. Sara', serviceIds: [service.id] });
+    expect(await bookable()).toBe(true);
+    await api('DELETE', `/business/services/${service.id}`);
+    expect(await bookable()).toBe(false);
+  });
+
+  /** Makes the database hand out these codes, the last one from then on. */
+  async function withCodes(codes: string[], work: () => Promise<void>) {
+    const { rows } = await pool.query("SELECT pg_get_functiondef('new_business_code'::regproc) AS sql");
+    await pool.query('CREATE SEQUENCE test_codes');
+    await pool.query(`CREATE OR REPLACE FUNCTION new_business_code() RETURNS text LANGUAGE sql VOLATILE AS
+      $$ SELECT ('{${codes}}'::text[])[least(nextval('test_codes'), ${codes.length})] $$`);
+    try {
+      await work();
+    } finally {
+      await pool.query(rows[0].sql);
+      await pool.query('DROP SEQUENCE test_codes');
+    }
+  }
+
+  test('a code that is taken is replaced by a new one, without BUSINESS_EXISTS', async () => {
+    await withCodes(['AAAAAA', 'AAAAAA', 'AAAAAA', 'BBBBBB'], async () => {
+      const code = async (api: Api) => (await api('GET', '/business')).body.business.code;
+      expect(await code(await newOwner())).toBe('AAAAAA');
+      const second = await newOwner();
+      expect(await code(second)).toBe('BBBBBB');
+      // This owner already has a business, and the new code is taken too.
+      expectError(await second('POST', '/business', dental), 409, 'BUSINESS_EXISTS');
+    });
+  });
+
+  test('gives up after a few tries instead of looping for ever', async () => {
+    await withCodes(['AAAAAA'], async () => {
+      await newOwner();
+      expectError(await (await newUser('owner'))('POST', '/business', dental), 500, 'INTERNAL_ERROR');
+    });
   });
 
   test("changing one business leaves another owner's alone", async () => {
@@ -238,7 +262,7 @@ describe('business', () => {
   ])('POST and PUT reject %j', async (change) => {
     const newcomer = await newUser('owner');
     expectError(await newcomer('POST', '/business', { ...dental, ...change }), 400, 'INVALID_INPUT');
-    expectError(await newcomer('GET', '/business'), 404, 'NOT_FOUND');
+    expectError(await newcomer('GET', '/business'), 404, 'BUSINESS_NOT_SET_UP');
     const owner = await newOwner();
     expectError(await owner('PUT', '/business', { ...dental, ...change }), 400, 'INVALID_INPUT');
     expect((await owner('GET', '/business')).body.business).toMatchObject(dental);
@@ -413,6 +437,59 @@ describe('staff', () => {
   });
 });
 
+describe.each([
+  { table: 'staff', max: 50, body: { name: 'New', serviceIds: [] }, columns: '' },
+  { table: 'services', max: 100, body: cleaning, columns: ', duration_min, price_cents' },
+])('at most $max active $table', ({ table, max, body, columns }) => {
+  const path = `/business/${table}`;
+  const active = async (api: Api) => (await api('GET', path)).body[table];
+
+  /** An owner with this many, plus archived ones that must not count. */
+  async function ownerWith(count: number) {
+    const api = await newOwner();
+    const { id } = (await api('GET', '/business')).body.business;
+    await pool.query(
+      `INSERT INTO ${table} (business_id, name, archived_at${columns})
+       SELECT $1, 'N' || n, CASE WHEN n > $2 THEN now() END${columns && ', 30, 0'}
+       FROM generate_series(1, $2::int + 5) n`,
+      [id, count],
+    );
+    return api;
+  }
+
+  test('the last place can be used, the next gives 409, and archiving frees a place', async () => {
+    const api = await ownerWith(max - 1);
+    const last = await api('POST', path, body);
+    expect(last.status).toBe(201);
+    expectError(await api('POST', path, body), 409, 'LIMIT_REACHED');
+    expect(await active(api)).toHaveLength(max);
+    // Another business has its own places.
+    expect((await (await newOwner())('POST', path, body)).status).toBe(201);
+
+    const { id } = last.body.staffMember ?? last.body.service;
+    expect((await api('DELETE', `${path}/${id}`)).status).toBe(204);
+    expect((await api('POST', path, body)).status).toBe(201);
+    expectError(await api('POST', path, body), 409, 'LIMIT_REACHED');
+  });
+
+  test('requests at the same moment cannot pass the limit', async () => {
+    const api = await ownerWith(max - 2);
+    const results = await Promise.all(Array.from({ length: 6 }, () => api('POST', path, body)));
+    expect(results.map((res) => res.status).sort()).toEqual([201, 201, 409, 409, 409, 409]);
+    expect(await active(api)).toHaveLength(max);
+  });
+
+  test('a business already over the limit can still edit and remove', async () => {
+    const api = await ownerWith(max + 2);
+    const [first, second, third] = await active(api);
+    expect((await api('PUT', `${path}/${first.id}`, body)).status).toBe(200);
+    for (const { id } of [first, second]) expect((await api('DELETE', `${path}/${id}`)).status).toBe(204);
+    expectError(await api('POST', path, body), 409, 'LIMIT_REACHED');
+    expect((await api('DELETE', `${path}/${third.id}`)).status).toBe(204);
+    expect((await api('POST', path, body)).status).toBe(201);
+  });
+});
+
 describe('working hours', () => {
   async function setup() {
     const api = await newOwner();
@@ -506,13 +583,13 @@ describe('time off', () => {
     const { add, list, remove } = await setup();
     const res = await add('2027-03-01', '2027-03-05');
     expect(res.status).toBe(201);
-    expect(res.body).toEqual({ daysOff: { id: expect.any(String), startDate: '2027-03-01', endDate: '2027-03-05' } });
+    expect(res.body).toEqual({ daysOff: { id: expect.any(String), startDate: '2027-03-01', endDate: '2027-03-05' }, appointmentCount: 0 });
     await add('2027-02-01', '2027-03-02');
     expect(await list()).toEqual(['2027-02-01/2027-03-02', '2027-03-01/2027-03-05']);
     const removed = await remove(res.body.daysOff.id);
     expect([removed.status, removed.body]).toEqual([204, undefined]);
     expect(await list()).toEqual(['2027-02-01/2027-03-02']);
-    expectError(await remove(res.body.daysOff.id), 404, 'NOT_FOUND');
+    expectError(await remove(res.body.daysOff.id), 404, 'TIME_OFF_NOT_FOUND');
   });
 
   // 20:00 UTC on the 12th is already the 13th in Karachi (+5) and still the 12th in New York (-5).

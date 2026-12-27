@@ -4,8 +4,10 @@ import '../../api/business_api.dart';
 import '../../business/business_controllers.dart';
 import '../../business/business_validators.dart';
 import '../../logic/load_controller.dart';
+import '../../models/days_off.dart';
 import '../../models/plain_date.dart';
 import '../../widgets/editor_screen.dart';
+import '../../widgets/form_controller.dart';
 import '../../widgets/picker_field.dart';
 
 const _daysAhead = 3 * 366;
@@ -20,9 +22,16 @@ class DaysOffForm extends StatefulWidget {
 }
 
 class _DaysOffFormState extends State<DaysOffForm> {
+  final _form = FormController();
   final _attempt = CreateAttempt<DaysOffDetails>();
   PlainDate? _start;
   PlainDate? _end;
+
+  @override
+  void dispose() {
+    _form.dispose();
+    super.dispose();
+  }
 
   PlainDate get _today => PlainDate.fromDateTime(DateTime.now());
 
@@ -63,6 +72,9 @@ class _DaysOffFormState extends State<DaysOffForm> {
       // One day off is the most common case.
       if (_end == null || _end!.isBefore(start)) _end = start;
     });
+    // The last day may be wrong only because of the first.
+    _form['startDate'].changed();
+    _form['endDate'].changed();
   }
 
   Future<void> _pickEnd() async {
@@ -76,32 +88,46 @@ class _DaysOffFormState extends State<DaysOffForm> {
       first: start != null && earliest.isBefore(start) ? start : earliest,
       last: _today.addDays(_daysAhead + maxDaysOff),
     );
-    if (end != null && mounted) setState(() => _end = end);
+    if (end == null || !mounted) return;
+    setState(() => _end = end);
+    _form['startDate'].changed();
+    _form['endDate'].changed();
   }
 
   @override
-  Widget build(BuildContext context) => EditorScreen<void>(
+  Widget build(BuildContext context) => EditorScreen<DaysOff>(
+    form: _form,
     title: 'Add days off',
     dirty: _start != null || _end != null,
     onChanged: () => setState(() {}),
     onSave: () =>
         widget.daysOff.create((start: _start!, end: _end!), attempt: _attempt),
     builder: (context, _) => [
-      PickerField(
-        label: 'First day off',
-        value: _start?.label,
-        icon: Icons.calendar_today,
-        onPressed: _pickStart,
+      FormField<void>(
+        key: _form['startDate'].key,
+        validator: _form['startDate'].check(
+          (_) => _start == null ? 'Choose the first day' : null,
+        ),
+        builder: (field) => PickerField(
+          label: 'First day off',
+          value: _start?.label,
+          icon: Icons.calendar_today,
+          onPressed: _pickStart,
+          focusNode: _form['startDate'].focus,
+          errorText: field.errorText,
+        ),
       ),
       const SizedBox(height: 16),
       FormField<void>(
-        validator: (_) => validateDaysOff(_start, _end),
+        key: _form['endDate'].key,
+        validator: _form['endDate'].check((_) => validateDaysOff(_start, _end)),
         builder: (field) => PickerField(
           label: 'Last day off',
           value: _end?.label,
           icon: Icons.calendar_today,
           onPressed: _pickEnd,
-          errorText: field.hasError ? validateDaysOff(_start, _end) : null,
+          focusNode: _form['endDate'].focus,
+          errorText: field.errorText,
           helperText: 'Both days are included. Use the same day for one day.',
         ),
       ),

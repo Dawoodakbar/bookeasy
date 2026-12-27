@@ -1,100 +1,172 @@
 import 'package:material_ui/material_ui.dart';
 
-class ErrorBanner extends StatelessWidget {
-  const ErrorBanner(this.message, {super.key});
+import '../error_messages.dart';
+import 'error_view.dart';
+import 'form_controller.dart';
 
-  final String message;
+/// The message for the whole form, and nothing when there is none. A new
+/// message scrolls into view, because it may be behind the keyboard.
+class FormErrorBanner extends StatefulWidget {
+  const FormErrorBanner({
+    super.key,
+    required this.form,
+    required this.onRetry,
+    this.steps = const {},
+  });
+
+  final FormController form;
+  final VoidCallback onRetry;
+
+  /// How to get to the pages that solve some errors.
+  final Map<NextStep, VoidCallback> steps;
+
+  @override
+  State<FormErrorBanner> createState() => _FormErrorBannerState();
+}
+
+class _FormErrorBannerState extends State<FormErrorBanner>
+    with WidgetsBindingObserver {
+  ErrorInfo? _shown;
+  DateTime _shownAt = DateTime(0);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _showNew();
+  }
+
+  @override
+  void didUpdateWidget(FormErrorBanner oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _showNew();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  void _showNew() {
+    final error = widget.form.error;
+    if (identical(error, _shown)) return;
+    _shown = error;
+    _shownAt = DateTime.now();
+    _scrollIntoView();
+  }
+
+  /// The keyboard closes while sending and opens again after an error.
+  @override
+  void didChangeMetrics() {
+    final age = DateTime.now().difference(_shownAt);
+    if (age < const Duration(seconds: 1)) _scrollIntoView();
+  }
+
+  Future<void> _scrollIntoView() async {
+    final error = _shown;
+    if (error == null || widget.form.marksFields) return;
+    // The field that gets the focus back scrolls to itself first.
+    for (var frame = 0; frame < 3; frame++) {
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    if (mounted && identical(error, _shown)) scrollToShow(context);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Semantics(
-      liveRegion: true,
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: colors.errorContainer,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.error_outline, color: colors.onErrorContainer),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                message,
-                style: TextStyle(color: colors.onErrorContainer),
-              ),
-            ),
-          ],
-        ),
+    final FormErrorBanner(:form, :onRetry, :steps) = widget;
+    final error = form.error;
+    if (error == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: ErrorBanner(
+        error,
+        waitIsOver: form.waitIsOver,
+        actions: [
+          if (error.canRetry) ('Try again', onRetry),
+          if (error.next case final next?)
+            if (steps[next] case final onPressed?) (next.label, onPressed),
+        ],
       ),
     );
   }
 }
 
-/// Shows a spinner and ignores taps while [busy].
+/// Shows a spinner while the form is sent, and a countdown while the server
+/// wants no new tries. It ignores taps during both.
 class SubmitButton extends StatelessWidget {
   const SubmitButton({
     super.key,
+    required this.form,
     required this.label,
     required this.busyLabel,
-    required this.busy,
     required this.onPressed,
   });
 
+  final FormController form;
   final String label;
   final String busyLabel;
-  final bool busy;
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => FilledButton(
-    onPressed: busy ? null : onPressed,
-    child: busy
-        ? Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox.square(
-                dimension: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-              const SizedBox(width: 12),
-              Flexible(child: Text(busyLabel)),
-            ],
-          )
-        : Text(label),
-  );
+  Widget build(BuildContext context) {
+    final seconds = form.secondsToWait;
+    return FilledButton(
+      onPressed: form.busy || seconds > 0 ? null : onPressed,
+      child: form.busy
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: 12),
+                Flexible(child: Text(busyLabel)),
+              ],
+            )
+          : seconds > 0
+          ? WaitLabel(label, seconds: seconds)
+          : Text(label),
+    );
+  }
 }
 
 class EmailField extends StatelessWidget {
   const EmailField({
     super.key,
+    required this.field,
     required this.controller,
     required this.readOnly,
     required this.validator,
   });
 
+  final FieldHandle field;
   final TextEditingController controller;
   final bool readOnly;
   final FormFieldValidator<String> validator;
 
   @override
   Widget build(BuildContext context) => TextFormField(
+    key: field.key,
     controller: controller,
+    focusNode: field.focus,
     readOnly: readOnly,
-    validator: validator,
+    validator: field.check(validator),
+    onChanged: field.changed,
     keyboardType: TextInputType.emailAddress,
     textInputAction: TextInputAction.next,
     autocorrect: false,
     autofillHints: const [AutofillHints.username, AutofillHints.email],
-    decoration: const InputDecoration(labelText: 'Email'),
+    decoration: const InputDecoration(labelText: 'Email', errorMaxLines: 3),
   );
 }
 
 class PasswordField extends StatefulWidget {
   const PasswordField({
     super.key,
+    required this.field,
     required this.controller,
     required this.readOnly,
     required this.validator,
@@ -103,14 +175,14 @@ class PasswordField extends StatefulWidget {
     this.helperText,
   });
 
+  final FieldHandle field;
   final TextEditingController controller;
   final bool readOnly;
   final FormFieldValidator<String> validator;
   final String autofillHint;
 
-  /// Runs on the Enter key and returns whether it worked. If it did not, the
-  /// field takes focus back so Enter works again.
-  final Future<bool> Function() onSubmitted;
+  /// Runs on the Enter key.
+  final VoidCallback onSubmitted;
   final String? helperText;
 
   @override
@@ -118,38 +190,26 @@ class PasswordField extends StatefulWidget {
 }
 
 class _PasswordFieldState extends State<PasswordField> {
-  final _focus = FocusNode();
   bool _hidden = true;
 
   @override
-  void dispose() {
-    _focus.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    if (await widget.onSubmitted()) return;
-    // Wait for the field to stop being read-only.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
-    });
-  }
-
-  @override
   Widget build(BuildContext context) => TextFormField(
+    key: widget.field.key,
     controller: widget.controller,
+    focusNode: widget.field.focus,
     readOnly: widget.readOnly,
-    validator: widget.validator,
-    focusNode: _focus,
+    validator: widget.field.check(widget.validator),
+    onChanged: widget.field.changed,
     obscureText: _hidden,
     autocorrect: false,
     enableSuggestions: false,
     textInputAction: TextInputAction.done,
     autofillHints: [widget.autofillHint],
-    onFieldSubmitted: (_) => _submit(),
+    onFieldSubmitted: (_) => widget.onSubmitted(),
     decoration: InputDecoration(
       labelText: 'Password',
       helperText: widget.helperText,
+      errorMaxLines: 3,
       suffixIcon: IconButton(
         tooltip: _hidden ? 'Show password' : 'Hide password',
         icon: Icon(

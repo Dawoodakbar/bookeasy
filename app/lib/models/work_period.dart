@@ -1,3 +1,5 @@
+import 'local_time.dart';
+
 /// One stretch of work on a weekday, in the practice's local time.
 class WorkPeriod {
   const WorkPeriod({
@@ -16,8 +18,8 @@ class WorkPeriod {
         when weekday >= 0 && weekday <= 6 =>
       WorkPeriod(
         weekday: weekday,
-        start: _parseTime(start),
-        end: _parseTime(end),
+        start: parseLocalTime(start),
+        end: parseLocalTime(end),
       ),
     _ => throw const FormatException('Invalid working hours'),
   };
@@ -31,8 +33,8 @@ class WorkPeriod {
 
   Map<String, Object?> toJson() => {
     'weekday': weekday,
-    'startTime': _formatTime(start),
-    'endTime': _formatTime(end),
+    'startTime': formatLocalTime(start),
+    'endTime': formatLocalTime(end),
   };
 
   WorkPeriod copyWith({int? weekday, int? start, int? end}) => WorkPeriod(
@@ -50,16 +52,4 @@ class WorkPeriod {
 
   @override
   int get hashCode => Object.hash(weekday, start, end);
-
-  static final _time = RegExp(r'^([01]\d|2[0-3]):([0-5]\d)$');
-
-  static int _parseTime(String text) {
-    final match = _time.firstMatch(text);
-    if (match == null) throw FormatException('Invalid time: $text');
-    return int.parse(match[1]!) * 60 + int.parse(match[2]!);
-  }
-
-  static String _formatTime(int minutes) =>
-      '${'${minutes ~/ 60}'.padLeft(2, '0')}:'
-      '${'${minutes % 60}'.padLeft(2, '0')}';
 }

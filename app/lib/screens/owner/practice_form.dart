@@ -9,6 +9,7 @@ import '../../business/timezones.dart';
 import '../../models/business.dart';
 import '../../widgets/dialogs.dart';
 import '../../widgets/editor_screen.dart';
+import '../../widgets/form_controller.dart';
 import '../../widgets/log_out_button.dart';
 import '../../widgets/picker_field.dart';
 import 'timezone_picker.dart';
@@ -38,6 +39,7 @@ class PracticeForm extends StatefulWidget {
 }
 
 class _PracticeFormState extends State<PracticeForm> {
+  final _form = FormController();
   late final _name = TextEditingController(text: widget.business?.name);
   late final _address = TextEditingController(text: widget.business?.address);
   late String? _timezone = widget.business?.timezone;
@@ -53,6 +55,7 @@ class _PracticeFormState extends State<PracticeForm> {
 
   @override
   void dispose() {
+    _form.dispose();
     _name.dispose();
     _address.dispose();
     super.dispose();
@@ -76,11 +79,14 @@ class _PracticeFormState extends State<PracticeForm> {
         builder: (_) => TimezonePicker(timezones: widget.controllers.timezones),
       ),
     );
-    if (timezone != null && mounted) setState(() => _timezone = timezone);
+    if (timezone == null || !mounted) return;
+    setState(() => _timezone = timezone);
+    _form['timezone'].changed();
   }
 
   @override
   Widget build(BuildContext context) => EditorScreen<void>(
+    form: _form,
     title: _isSetUp ? 'Set up your practice' : 'Edit practice',
     closes: !_isSetUp,
     dirty: _dirty,
@@ -93,7 +99,9 @@ class _PracticeFormState extends State<PracticeForm> {
           inAppBar: true,
           // The practice may be saved by the time the user answers.
           enabled: !busy,
-          confirm: _dirty ? () => confirmDiscard(context) : null,
+          confirm: _dirty
+              ? () => confirmDiscard(context, maybeSaved: _form.maybeSaved)
+              : null,
         ),
         const SizedBox(width: 8),
       ],
@@ -108,28 +116,41 @@ class _PracticeFormState extends State<PracticeForm> {
         const SizedBox(height: 24),
       ],
       TextFormField(
+        key: _form['name'].key,
         controller: _name,
-        validator: validateItemName,
+        focusNode: _form['name'].focus,
+        validator: _form['name'].check(validateItemName),
+        onChanged: _form['name'].changed,
         textCapitalization: TextCapitalization.words,
         textInputAction: TextInputAction.next,
-        decoration: const InputDecoration(labelText: 'Practice name'),
+        decoration: const InputDecoration(
+          labelText: 'Practice name',
+          errorMaxLines: 3,
+        ),
       ),
       const SizedBox(height: 16),
       TextFormField(
+        key: _form['address'].key,
         controller: _address,
-        validator: validateAddress,
+        focusNode: _form['address'].focus,
+        validator: _form['address'].check(validateAddress),
+        onChanged: _form['address'].changed,
         textCapitalization: TextCapitalization.words,
         keyboardType: TextInputType.multiline,
         minLines: 2,
         maxLines: 5,
         decoration: const InputDecoration(
           labelText: 'Address',
+          errorMaxLines: 3,
           alignLabelWithHint: true,
         ),
       ),
       const SizedBox(height: 16),
       FormField<void>(
-        validator: (_) => _timezone == null ? 'Choose the time zone' : null,
+        key: _form['timezone'].key,
+        validator: _form['timezone'].check(
+          (_) => _timezone == null ? 'Choose the time zone' : null,
+        ),
         builder: (field) => PickerField(
           label: 'Time zone',
           value: switch (_timezone) {
@@ -138,7 +159,8 @@ class _PracticeFormState extends State<PracticeForm> {
           },
           icon: Icons.search,
           onPressed: _pickTimezone,
-          errorText: _timezone == null ? field.errorText : null,
+          errorText: field.errorText,
+          focusNode: _form['timezone'].focus,
           helperText: 'All appointments use the time at the practice.',
         ),
       ),
@@ -146,8 +168,15 @@ class _PracticeFormState extends State<PracticeForm> {
       DropdownButtonFormField<String>(
         initialValue: _currency,
         isExpanded: true,
-        validator: (value) => value == null ? 'Choose the currency' : null,
-        decoration: const InputDecoration(labelText: 'Currency'),
+        key: _form['currency'].key,
+        focusNode: _form['currency'].focus,
+        validator: _form['currency'].check(
+          (value) => value == null ? 'Choose the currency' : null,
+        ),
+        decoration: const InputDecoration(
+          labelText: 'Currency',
+          errorMaxLines: 3,
+        ),
         items: [
           // Keeps an unknown currency, should the server ever send one.
           for (final code in {...currencies.keys, ?widget.business?.currency})
@@ -156,7 +185,10 @@ class _PracticeFormState extends State<PracticeForm> {
               child: Text(currencyLabel(code), overflow: TextOverflow.ellipsis),
             ),
         ],
-        onChanged: (currency) => setState(() => _currency = currency),
+        onChanged: (currency) {
+          setState(() => _currency = currency);
+          _form['currency'].changed();
+        },
       ),
       if (widget.business case final business?
           when business.currency != _currency) ...[

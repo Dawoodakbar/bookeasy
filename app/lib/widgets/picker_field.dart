@@ -10,6 +10,7 @@ class PickerField extends StatelessWidget {
     required this.onPressed,
     this.errorText,
     this.helperText,
+    this.focusNode,
   });
 
   final String label;
@@ -20,6 +21,7 @@ class PickerField extends StatelessWidget {
   final VoidCallback onPressed;
   final String? errorText;
   final String? helperText;
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) => MergeSemantics(
@@ -27,6 +29,7 @@ class PickerField extends StatelessWidget {
       button: true,
       child: InkWell(
         onTap: onPressed,
+        focusNode: focusNode,
         borderRadius: BorderRadius.circular(4),
         child: InputDecorator(
           isEmpty: value == null,

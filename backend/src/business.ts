@@ -1,13 +1,19 @@
 import { Router } from 'express';
-import { DatabaseError, type Pool } from 'pg';
+import type { Pool } from 'pg';
 import { z } from 'zod';
 import { currentUser } from './auth.js';
-import { currentBusiness, requireBusiness, type Business } from './currentBusiness.js';
-import { ApiError, invalidInput, notFound } from './errors.js';
+import { BUSINESS_COLUMNS, currentBusiness, requireBusiness, type Business } from './currentBusiness.js';
+import { brokenRule, write } from './database.js';
+import { ApiError, type Fields } from './errors.js';
 import { scheduleRoutes } from './schedule.js';
 import { serviceRoutes } from './services.js';
 import { staffRoutes } from './staff.js';
-import { nameText, parseBody } from './validation.js';
+import { nameText, parseInput } from './validation.js';
+
+export const currency = z.enum(
+  ['PKR', 'USD', 'EUR', 'GBP', 'INR', 'AED', 'SAR', 'CAD', 'AUD'],
+  'Currency is not supported',
+);
 
 const businessBody = z.object({
   name: nameText,
@@ -18,10 +24,7 @@ const businessBody = z.object({
     .max(200, 'Address must be at most 200 characters')
     .regex(/^(\P{Cc}|[\r\n])*$/u, 'Address contains characters that are not allowed'),
   timezone: z.string('Timezone is required'),
-  currency: z.enum(
-    ['PKR', 'USD', 'EUR', 'GBP', 'INR', 'AED', 'SAR', 'CAD', 'AUD'],
-    'Currency is not supported',
-  ),
+  currency,
 });
 
 export interface BusinessOptions {
@@ -34,11 +37,10 @@ export interface BusinessOptions {
 export function businessRoutes({ pool, timezones, now }: BusinessOptions): Router {
   const router = Router();
 
-  async function readBusiness(body: unknown) {
-    const input = parseBody(businessBody, body);
-    if (!(await timezones()).includes(input.timezone)) throw invalidInput('Timezone is not supported');
-    return input;
-  }
+  const readBusiness = (body: unknown) =>
+    parseInput(businessBody, body, async ({ timezone }): Promise<Fields> =>
+      timezone === undefined || (await timezones()).includes(timezone) ? {} : { timezone: 'Timezone is not supported' },
+    );
 
   router.post('/', async (req, res) => {
     const business = await insertBusiness(pool, currentUser(res).id, await readBusiness(req.body));
@@ -54,33 +56,41 @@ export function businessRoutes({ pool, timezones, now }: BusinessOptions): Route
 
   router.put('/', async (req, res) => {
     const input = await readBusiness(req.body);
-    const { rows } = await pool.query<Business>(
+    const { rows } = await write<Business>(
+      pool,
       `UPDATE businesses SET name = $2, address = $3, timezone = $4, currency = $5 WHERE id = $1
-       RETURNING id, name, address, timezone, currency`,
+       RETURNING ${BUSINESS_COLUMNS}`,
       [currentBusiness(res).id, input.name, input.address, input.timezone, input.currency],
     );
-    if (!rows[0]) throw notFound();
+    if (!rows[0]) throw new ApiError('BUSINESS_NOT_SET_UP');
     res.json({ business: rows[0] });
   });
 
-  router.use('/services', serviceRoutes(pool));
-  router.use('/staff', staffRoutes(pool));
+  router.use('/services', serviceRoutes(pool, now));
+  router.use('/staff', staffRoutes(pool, now));
   router.use('/staff/:id', scheduleRoutes(pool, now));
   return router;
 }
 
-async function insertBusiness(pool: Pool, ownerId: string, input: Omit<Business, 'id'>): Promise<Business> {
+type BusinessInput = z.infer<typeof businessBody>;
+
+const CODE_TRIES = 5;
+
+async function insertBusiness(pool: Pool, ownerId: string, input: BusinessInput, triesLeft = CODE_TRIES): Promise<Business> {
   try {
-    const { rows } = await pool.query<Business>(
+    // The database fills in a random code.
+    const { rows } = await write<Business>(
+      pool,
       `INSERT INTO businesses (owner_id, name, address, timezone, currency) VALUES ($1, $2, $3, $4, $5)
-       RETURNING id, name, address, timezone, currency`,
+       RETURNING ${BUSINESS_COLUMNS}`,
       [ownerId, input.name, input.address, input.timezone, input.currency],
     );
     return rows[0]!;
   } catch (err) {
-    // The unique owner_id decides, so two requests at the same moment cannot both succeed.
-    if (err instanceof DatabaseError && err.constraint === 'businesses_owner_id_key') {
-      throw new ApiError(409, 'BUSINESS_EXISTS', 'You already have a business');
+    // Another business has the same code: try again with a new one. (A second business for this
+    // owner breaks a different rule, which RULE_ERRORS turns into BUSINESS_EXISTS.)
+    if (brokenRule(err) === 'businesses_code_key' && triesLeft > 1) {
+      return insertBusiness(pool, ownerId, input, triesLeft - 1);
     }
     throw err;
   }

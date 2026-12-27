@@ -179,3 +179,229 @@ Backend 187 of 187, app 136 of 136. Checked by hand in a browser.
   this. Booking is protected by the double-booking rule instead.
 - Half days off
 - Not tried on iPhone or Android (Phase 8)
+
+---
+
+## Phase 3: find a dentist and see free times (25 December 2026)
+
+### What's done
+- Customers search by name or address, or type a dentist's 6-character code
+- They choose a service, a staff member or "Anyone available", a day and a time
+- Free times up to 90 days ahead, always in the practice's own time
+- Owners see their code, whether customers can find them, what is missing, and a preview
+- Limits: 50 staff and 100 services per practice, 120 requests a minute per person
+- Booking itself is Phase 4. The last page says that nothing is booked yet.
+
+### How it was built
+1. The rules went into `api.md` first, on a separate Git branch.
+2. Both developers built at the same time.
+3. `code-reviewer` checked the backend (3 points), then the app (8 points, 1 serious).
+4. Tested by hand as a customer on the iPhone simulator and as an owner in the browser.
+
+### Code patterns in the backend
+
+**1. Do the maths apart from everything else.** `slots.ts` knows nothing about the
+database or the internet: working hours and busy times go in, start times come out.
+So it can be tested with 3,000 random days in a moment.
+
+```ts
+freeStarts(working, busy, durationMs, after)   // gives a list of start times
+```
+
+**2. One meaning of "bookable".** One query in `bookable.ts` decides it. The search,
+the practice page, the code, the free times and the owner's page all use it, so they
+can never disagree.
+
+**3. Few questions to the database.** Three queries load the clock rules, working
+hours and appointments for the whole period, not one per day or per person.
+
+**4. Clock changes.** Some countries move their clocks twice a year. PostgreSQL gives
+the rules, and the code counts in real minutes, so an hour is always an hour.
+
+### Code patterns in the app
+
+**1. Late answers are ignored.** Type "sm", then "smile": if the answer for "sm" comes
+last, it must not replace the newer one. Every request has a number, and only the
+newest counts.
+
+**2. Stop when the page closes.** Work that is still running checks whether its page is
+still open before it goes on.
+
+**3. Two kinds of time.** `startsAt` is the exact moment, for the computer. `startTime`
+is what the practice's clock shows, for people. The app never converts one to the
+other, so a phone set to another country still shows the right time.
+
+**4. Load a bit at a time.** Two weeks are loaded first, and more only when needed.
+
+### Problems and fixes
+| Problem | Fix |
+|---|---|
+| Pressing Back while days loaded made the app ask the server without end | It stops when the page closes |
+| A fake practice with thousands of staff could slow the server for everyone | Limits, and faster code |
+| A page left open offered times that had passed | It updates every minute |
+| A new price or length was not shown after a refresh | The practice and its times load together |
+| Pressing Back after "not available" left old information | The list and status are always checked again |
+| A failed check showed the old status as if it were true | It says it could not check, with Retry |
+| Pulling down in empty space did nothing (found by hand) | The page now fills the screen |
+
+### Test results
+Backend 278 of 278, app 203 of 203. The example in `spec.md` gives exactly 9:00,
+10:30, 10:45 and 11:00 on the real backend.
+
+### What's left
+- A time on screen is not reserved. Phase 4 must check it again when booking.
+- The Copy button could not be checked, because the test browser blocks copying
+- Very busy practices send large answers. Compress them before going online (Phase 8).
+- Not tried on a real phone or with a real screen reader
+
+## Error handling (25 December 2026)
+
+### Why
+Creating an account failed with "We did not hear back from BookEasy". The code was
+fine: the server had been stopped. But the message did not say so. Now every problem
+has its own code on the server and its own message in the app.
+
+### What's done
+- 21 error codes, listed under "Errors" in `api.md`
+- Every wrong field is marked at once, not only the first
+- "Server off", "database off" and "one request got lost" have different messages
+- What you typed stays in the form, with a Try again button
+- "Too many tries" counts down on the button
+- Unexpected errors show a number that finds the cause in the server's log
+- `scripts/start.sh` starts everything with one command
+
+### How it was built
+1. The codes went into `api.md` first.
+2. Both developers built at the same time.
+3. `code-reviewer` found 11 problems in the backend and 11 in the app, and some weak tests.
+4. Each error was then caused on purpose, in the browser and on the iPhone simulator.
+
+### Code patterns in the backend
+
+**1. One table of errors.** A code that is not in the table does not even compile, and
+a test compares the table with `api.md`.
+
+```ts
+throw new ApiError('EMAIL_TAKEN')   // the table knows the status and the words
+```
+
+**2. One way out.** Every error leaves through `sendError`. It adds the error number
+and writes one line in the log.
+
+**3. The database's rules become clear answers.** If two people sign up with one email
+at the same moment, the database refuses the second. `RULE_ERRORS` turns that into
+`EMAIL_TAKEN` instead of "something went wrong".
+
+**4. Nothing waits forever.** All time limits are in `timeouts.ts`. Every save goes
+through `inTransaction`: everything is saved, or nothing.
+
+**5. Safe logs.** The log never contains passwords, tokens, emails or what people typed.
+
+### Code patterns in the app
+
+**1. One place for words.** `error_messages.dart` turns codes into sentences. Screens
+never write their own.
+
+**2. Ask before blaming.** When no answer comes, the app asks `/health` once. That is
+how it knows whether the server or only the database is off.
+
+**3. One controller for all forms.** `form_controller.dart` marks fields, moves to the
+first mistake and runs the countdown.
+
+**4. Never claim what we don't know.** If the answer to a save is lost, the app says it
+"may" be saved, and checks the list before trying again.
+
+### Problems and fixes
+| Problem | Fix |
+|---|---|
+| Server off gave a vague message | It says BookEasy may be switched off |
+| Database off looked like a bug | It has its own code and message |
+| A save could still happen after the user was told it failed | The server checks the time again just before saving |
+| "Your earlier try probably worked" could be false | The message is now true in both cases |
+| An unexpected error at start left the loading circle forever | A message with Try again |
+| The login error could be off the screen on small phones | It is just above the button, and scrolls into view |
+| A network page could log you out | Only BookEasy's own answer can do that |
+
+### Test results
+Backend 353 of 353, app 314 of 314.
+
+Tried by hand in the browser: empty form, server off, database off, trying again, wrong
+password, too many tries, and an email that is already used. On the iPhone simulator:
+wrong password with the keyboard open. The other errors are covered by tests only.
+
+### What's left
+- With no answer at all, the message can take up to about 19 seconds
+- In rare cases a save can still finish after a time-out, so the app says "may be saved"
+- While "too many tries" is counting, a new search still sends a request
+- Not tried on a real phone. Notes for going online are in `phases.md`, Phase 8.
+
+## Phase 4: booking (27 December 2026)
+
+### What's done
+- Customers book, see their upcoming and past appointments, reschedule and cancel
+- Changes are allowed until 24 hours before. Booking closer than that shows a warning first.
+- The price, currency and length are saved with each booking
+- At most 10 upcoming appointments per customer
+- Owners cannot remove staff or a service with upcoming appointments, and hear how many
+  appointments stay booked when they add days off
+
+### How it was built
+1. The rules went into `api.md` first, including what happens when things go wrong.
+2. The server and the app were built at the same time.
+3. A review found no double bookings and no way to see other people's appointments. It
+   found 4 certain and 4 rare problems. 4 are fixed; the others are under "What's left".
+4. Tested on the real server, in the browser and on the iPhone simulator.
+
+### Code patterns in the backend
+
+**1. Take turns.** Before a booking is checked, it locks the practice. Everyone else who
+wants to book or change something there waits a moment, so nobody decides with old
+information. The lock on the customer always comes first: if some requests locked in the
+other order, two of them could wait for each other forever.
+
+```ts
+await lockCustomer(db, customerId);          // always first
+await lockBusiness(db, input.practiceId);    // then the practice
+```
+
+**2. Two guards.** The code checks first. If it ever misses something, the database's
+`no_overlap` rule still refuses a double booking.
+
+**3. One ID per booking.** The app makes a `requestId` once and sends the same one when it
+tries again. The server knows it already, and shows the booking instead of making another.
+
+**4. One calculation of free times.** `openSlots.ts` makes the list that people see, and
+also checks the booking. So the two can never disagree.
+
+### Code patterns in the app
+
+**1. One confirm form.** `confirm_form.dart` is used for booking and for moving: details,
+warning, one button that sends once.
+
+**2. Three answers, not two.** Yes, no, and "we don't know". When the answer gets lost, the
+app says "may be booked", and asks before you leave the page.
+
+**3. The server's clock decides.** The app shows what it is told about time zones and the
+24 hours, and does not work out local times itself.
+
+### Problems and fixes
+| Problem | Fix |
+|---|---|
+| The currency could change just before booking, without a notice | The app sends the currency too, and shows the new one first |
+| Leaving after a lost answer could lead to a second booking | The app asks first, and points to My appointments |
+| "Can be changed until" could be an hour wrong when clocks change | The server sends that time |
+| Screen readers did not hear "Your appointment is booked" | The shared card announces itself |
+| No test noticed locks in the wrong order | A new test, which failed when the order was changed on purpose |
+
+### Test results
+Backend 424 of 424, app 384 of 384. On the real server, two people booked the same time
+20 times: each time exactly one got it. One booking sent 5 times at once was made once. An
+answer thrown away on purpose, and then Try again, gave one booking.
+
+### What's left
+- Owners cannot see or cancel appointments yet. That is Phase 5.
+- If the app closes before the answer arrives, it forgets the booking's ID. Look in My
+  appointments before booking again. Saving the ID on the phone is planned for Phase 8.
+- Rare: a phone with a wrong clock can miss the 24-hour warning before booking, and if the
+  owner changes the practice's time zone at that moment, the page can show the old clock time
+- Not tried on a real phone

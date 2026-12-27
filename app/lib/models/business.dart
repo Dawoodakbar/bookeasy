@@ -6,6 +6,8 @@ class Business {
     required this.address,
     required this.timezone,
     required this.currency,
+    required this.code,
+    required this.bookable,
   });
 
   /// Throws a [FormatException] when the data does not match docs/api.md.
@@ -16,6 +18,8 @@ class Business {
       'address': final String address,
       'timezone': final String timezone,
       'currency': final String currency,
+      'code': final String code,
+      'bookable': final bool bookable,
     } =>
       Business(
         id: id,
@@ -23,6 +27,8 @@ class Business {
         address: address,
         timezone: timezone,
         currency: currency,
+        code: code,
+        bookable: bookable,
       ),
     _ => throw const FormatException('Invalid business'),
   };
@@ -32,4 +38,10 @@ class Business {
   final String address;
   final String timezone;
   final String currency;
+
+  /// What customers type to find this practice.
+  final String code;
+
+  /// Whether customers can find it. The server decides.
+  final bool bookable;
 }

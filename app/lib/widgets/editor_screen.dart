@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/api_exception.dart';
 import '../error_messages.dart';
 import 'dialogs.dart';
+import 'form_controller.dart';
 import 'form_widgets.dart';
 
 /// The frame around every owner form. It checks the fields, prevents double
@@ -12,6 +13,7 @@ import 'form_widgets.dart';
 class EditorScreen<T> extends StatefulWidget {
   const EditorScreen({
     super.key,
+    required this.form,
     required this.title,
     required this.dirty,
     required this.onChanged,
@@ -21,8 +23,11 @@ class EditorScreen<T> extends StatefulWidget {
     this.busyLabel = 'Saving...',
     this.actions,
     this.closes = true,
+    this.limitMessage,
   });
 
+  /// The parent disposes it.
+  final FormController form;
   final String title;
 
   /// Whether there are unsaved changes.
@@ -45,46 +50,29 @@ class EditorScreen<T> extends StatefulWidget {
   /// false there is nothing behind it, so Back leaves the app.
   final bool closes;
 
+  /// Shown when the practice has the most of these it can have.
+  final String? limitMessage;
+
   @override
   State<EditorScreen<T>> createState() => _EditorScreenState<T>();
 }
 
 class _EditorScreenState<T> extends State<EditorScreen<T>> {
-  final _form = GlobalKey<FormState>();
-  bool _busy = false;
-  String? _error;
+  FormController get _form => widget.form;
 
   Future<void> _save() async {
-    if (_busy) return;
-    if (!_form.currentState!.validate()) {
-      // On a long form, the field with the mistake may be off screen.
-      setState(() => _error = checkFieldsMessage);
-      return;
-    }
-    final focus = FocusManager.instance.primaryFocus;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final saved = await widget.onSave();
-      if (mounted && widget.closes) Navigator.pop(context, saved);
-    } on ApiException catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _error = saveErrorMessage(error);
-      });
-      // The fields could not hold focus while saving, so give it back.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && focus?.context != null) focus!.requestFocus();
-      });
-    }
+    late final T saved;
+    final done = await _form.submit(
+      () async => saved = await widget.onSave(),
+      describe: (error) => saveError(error, limitMessage: widget.limitMessage),
+    );
+    if (done && mounted && widget.closes) Navigator.pop(context, saved);
   }
 
   Future<void> _leave() async {
-    if (_busy || !await confirmDiscard(context)) return;
-    if (!mounted) return;
+    if (_form.busy) return;
+    final leave = await confirmDiscard(context, maybeSaved: _form.maybeSaved);
+    if (!leave || !mounted) return;
     if (widget.closes) {
       Navigator.pop(context);
     } else {
@@ -93,15 +81,18 @@ class _EditorScreenState<T> extends State<EditorScreen<T>> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_busy && !widget.dirty,
+  Widget build(BuildContext context) =>
+      ListenableBuilder(listenable: _form, builder: (_, _) => _page(context));
+
+  Widget _page(BuildContext context) => PopScope(
+    canPop: !_form.busy && !widget.dirty,
     onPopInvokedWithResult: (didPop, _) {
       if (!didPop) _leave();
     },
     child: Scaffold(
       appBar: AppBar(
         title: Text(widget.title),
-        actions: widget.actions?.call(_busy),
+        actions: widget.actions?.call(_form.busy),
       ),
       body: SafeArea(
         child: Align(
@@ -111,15 +102,15 @@ class _EditorScreenState<T> extends State<EditorScreen<T>> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
               child: Form(
-                key: _form,
+                key: _form.key,
                 onChanged: widget.onChanged,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ExcludeFocus(
-                      excluding: _busy,
+                      excluding: _form.busy,
                       child: IgnorePointer(
-                        ignoring: _busy,
+                        ignoring: _form.busy,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: widget.builder(context, _save),
@@ -127,14 +118,11 @@ class _EditorScreenState<T> extends State<EditorScreen<T>> {
                       ),
                     ),
                     const SizedBox(height: 24),
-                    if (_error case final error?) ...[
-                      ErrorBanner(error),
-                      const SizedBox(height: 16),
-                    ],
+                    FormErrorBanner(form: _form, onRetry: _save),
                     SubmitButton(
+                      form: _form,
                       label: widget.saveLabel,
                       busyLabel: widget.busyLabel,
-                      busy: _busy,
                       onPressed: _save,
                     ),
                   ],

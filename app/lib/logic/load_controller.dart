@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../api/api_exception.dart';
-import '../error_messages.dart';
+import 'unexpected_errors.dart';
 
 sealed class LoadState<T> {
   const LoadState();
@@ -12,8 +12,11 @@ class Loading<T> extends LoadState<T> {
 }
 
 class LoadFailed<T> extends LoadState<T> {
-  const LoadFailed(this.message);
-  final String message;
+  const LoadFailed(this.error);
+  final ApiException error;
+
+  /// True when it does not exist any more, so trying again will not help.
+  bool get isGone => error.isGone;
 }
 
 class Loaded<T> extends LoadState<T> {
@@ -36,45 +39,132 @@ abstract class LoadController<T> extends ChangeNotifier {
   int _operation = 0;
   bool _disposed = false;
 
+  /// After this, nothing is stored any more, so nothing may be requested.
+  @protected
+  bool get isDisposed => _disposed;
+
+  /// Called every time it turns out not to exist any more.
+  VoidCallback? onGone;
+
   @protected
   Future<T> fetch();
+
+  /// Used by [refresh], while the old value is still on screen.
+  @protected
+  Future<T> fetchAgain() => fetch();
+
+  @protected
+  int get operation => _operation;
 
   void _setState(LoadState<T> state) {
     if (_disposed) return;
     _state = state;
     notifyListeners();
+    if (state case LoadFailed(isGone: true)) onGone?.call();
+  }
+
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
+  /// Turns a mistake in the app into an error with a way to try again, because
+  /// otherwise the loading state would never end.
+  @protected
+  static ApiException failureOf(Object error, StackTrace stack) {
+    if (error is ApiException) return error;
+    logUnexpected(error, stack, during: 'while loading');
+    return const ApiException(ApiErrorKind.app);
+  }
+
+  /// Shows loading before the request starts, and ignores older answers.
+  @protected
+  void startLoading() {
+    _operation++;
+    _setState(Loading<T>());
   }
 
   /// Loads with a loading state, for the first time or after an error.
   Future<void> load() async {
+    if (_disposed) return;
     final operation = ++_operation;
     _setState(Loading<T>());
     LoadState<T> result;
     try {
       result = Loaded(await fetch());
-    } on ApiException catch (error) {
-      result = LoadFailed(loadErrorMessage(error));
+    } catch (error, stack) {
+      result = LoadFailed(failureOf(error, stack));
     }
     if (operation == _operation) _setState(result);
   }
 
+  /// Why the last [refresh] failed, while the old value is still shown.
+  ApiException? _refreshError;
+  ApiException? get refreshError => _refreshError;
+
+  /// Why the newest value is not here.
+  @protected
+  ApiException? get lastError => switch (_state) {
+    LoadFailed(:final error) => error,
+    _ => _refreshError,
+  };
+
   /// Loads again while the old value stays on screen. Returns whether the
   /// value is now up to date; when it fails, the old value is kept.
   Future<bool> refresh() async {
+    if (_disposed) return false;
+    _refreshError = null;
     if (_state is! Loaded<T>) {
       await load();
       return _state is Loaded<T>;
     }
     final operation = ++_operation;
     try {
-      final value = await fetch();
+      final value = await fetchAgain();
       if (operation != _operation) return false;
       _setState(Loaded(value));
       return true;
-    } on ApiException {
+    } catch (error, stack) {
+      final failure = failureOf(error, stack);
+      if (operation == _operation) {
+        // The old value is not just old but wrong.
+        if (failure.isGone) {
+          _setState(LoadFailed(failure));
+        } else {
+          _refreshError = failure;
+          notifyListeners();
+        }
+      }
       return false;
     }
   }
+
+  /// Loads again after [error] made it unclear what was saved. When the server
+  /// cannot be reached, it only remembers that the value may be old.
+  @protected
+  Future<bool> refreshAfter(ApiException error) async {
+    if (!error.serverIsUnreachable) return refresh();
+    if (_disposed) return false;
+    _operation++;
+    if (_state is Loaded<T>) {
+      _refreshError = error;
+      notifyListeners();
+    } else {
+      _setState(LoadFailed(error));
+    }
+    return false;
+  }
+
+  /// Stops showing a value that may be wrong. Trying again loads it.
+  @protected
+  void fail(ApiException error) {
+    _operation++;
+    _setState(LoadFailed(error));
+  }
+
+  /// Adds to the value without making a running load old.
+  @protected
+  void amend(T value) => _setState(Loaded(value));
 
   /// Shows a value that the server has just confirmed.
   @protected
@@ -106,6 +196,14 @@ class CreateAttempt<D> {
 /// A list where items can be created, changed and removed. Every method throws
 /// an [ApiException] when the change did not happen.
 abstract class ListController<T> extends LoadController<List<T>> {
+  ListController({this.onChanged});
+
+  /// Called after every change that was, or may have been, saved.
+  final ChangeCallback? onChanged;
+
+  Future<R> _reporting<R>(Future<R> Function() change) =>
+      reportChange(change, onChanged);
+
   @protected
   String idOf(T item);
 
@@ -123,10 +221,10 @@ abstract class ListController<T> extends LoadController<List<T>> {
     required Future<T> Function() send,
     required bool Function(T item, D details) isSame,
     required Future<T?> Function(String id) replace,
-  }) async {
+  }) => _reporting(() async {
     if (attempt._sent.isNotEmpty && attempt._savedId == null) {
       if (!await refresh()) {
-        throw const UnconfirmedCreateException(checked: false);
+        throw UnconfirmedException(lastError, checked: false);
       }
       final saved = _findSaved(attempt, details, isSame);
       if (saved != null && isSame(saved, details)) return saved;
@@ -138,14 +236,14 @@ abstract class ListController<T> extends LoadController<List<T>> {
         if (await replace(id) case final item?) return item;
         attempt._savedId = null;
       } on ApiException catch (error) {
-        if (error.isNotFound) attempt._savedId = null;
+        if (error.isGone) attempt._savedId = null;
         rethrow;
       }
     }
 
     if (attempt._knownIds == null) {
       // Without the list, a new item could not be told from an old one.
-      if (value == null && !await refresh()) throw const NotSentException();
+      if (value == null && !await refresh()) throw NotSentException(lastError);
       attempt._knownIds = {...value!.map(idOf)};
     }
 
@@ -160,17 +258,17 @@ abstract class ListController<T> extends LoadController<List<T>> {
         if (attempt._sent.isEmpty) attempt._knownIds = null;
         rethrow;
       }
-      final checked = await refresh();
+      final checked = await refreshAfter(error);
       if (checked) {
         final saved = _findSaved(attempt, details, isSame);
         if (saved != null && isSame(saved, details)) return saved;
       } else {
         // The list on screen may be missing the item, so stop showing it.
-        _setState(LoadFailed(loadErrorMessage(error)));
+        fail(lastError ?? error);
       }
-      throw UnconfirmedCreateException(checked: checked);
+      throw UnconfirmedException(error, checked: checked);
     }
-  }
+  });
 
   /// Finds an item that appeared since the first try, preferring one that
   /// already has the latest [details].
@@ -190,36 +288,39 @@ abstract class ListController<T> extends LoadController<List<T>> {
   }
 
   @protected
-  Future<T> updateItem(Future<T> Function() request) async {
+  Future<T> updateItem(Future<T> Function() request) => _reporting(() async {
     try {
       final item = await request();
       _put(item);
       return item;
     } on ApiException catch (error) {
-      if (error.isUncertain || error.isNotFound) await refresh();
+      if (error.isUncertain || error.isGone) await refreshAfter(error);
       rethrow;
     }
-  }
+  });
 
   @protected
-  Future<void> removeItem(String id, Future<void> Function() request) async {
-    try {
-      await request();
-    } on ApiException catch (error) {
-      if (error.isUncertain) {
-        final gone = await refresh() && !value!.any((item) => idOf(item) == id);
-        if (gone) return;
-      }
-      // Already removed on another device, which is what the user wanted.
-      if (!error.isNotFound) rethrow;
-    }
-    if (value case final items?) {
-      apply([
-        for (final item in items)
-          if (idOf(item) != id) item,
-      ]);
-    }
-  }
+  Future<void> removeItem(String id, Future<void> Function() request) =>
+      _reporting(() async {
+        try {
+          await request();
+        } on ApiException catch (error) {
+          if (error.isUncertain) {
+            final gone =
+                await refreshAfter(error) &&
+                !value!.any((item) => idOf(item) == id);
+            if (gone) return;
+          }
+          // Already removed on another device, which is what the user wanted.
+          if (!error.isGone) rethrow;
+        }
+        if (value case final items?) {
+          apply([
+            for (final item in items)
+              if (idOf(item) != id) item,
+          ]);
+        }
+      });
 
   void _put(T item) {
     final items = value;
@@ -235,5 +336,23 @@ abstract class ListController<T> extends LoadController<List<T>> {
         item,
       ]..sort(compare),
     );
+  }
+}
+
+/// Gets the error when it is not clear whether the change was saved.
+typedef ChangeCallback = void Function([ApiException? error]);
+
+/// Runs [change] and calls [onChanged] when it was, or may have been, saved.
+Future<R> reportChange<R>(
+  Future<R> Function() change,
+  ChangeCallback? onChanged,
+) async {
+  try {
+    final result = await change();
+    onChanged?.call();
+    return result;
+  } on ApiException catch (error) {
+    if (error.isUncertain) onChanged?.call(error);
+    rethrow;
   }
 }

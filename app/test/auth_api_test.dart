@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:bookeasy/api/api_client.dart';
+import 'package:bookeasy/api/api_error_code.dart';
 import 'package:bookeasy/api/api_exception.dart';
 import 'package:bookeasy/models/user.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,12 +15,13 @@ void main() {
   late FakeBackend backend;
   setUp(() => backend = FakeBackend());
 
-  Matcher fails(ApiErrorKind kind, {int? status, String? code}) => throwsA(
-    isA<ApiException>()
-        .having((e) => e.kind, 'kind', kind)
-        .having((e) => e.status, 'status', status)
-        .having((e) => e.code, 'code', code),
-  );
+  Matcher fails(ApiErrorKind kind, {int? status, ApiErrorCode? code}) =>
+      throwsA(
+        isA<ApiException>()
+            .having((e) => e.kind, 'kind', kind)
+            .having((e) => e.status, 'status', status)
+            .having((e) => e.code, 'code', code),
+      );
 
   test('sign up sends exactly the documented request', () async {
     final result = await backend.api.signUp(
@@ -72,7 +74,7 @@ void main() {
     backend.forced = FakeBackend.error(409, 'EMAIL_TAKEN');
     expect(
       backend.api.me('t'),
-      fails(ApiErrorKind.rejected, status: 409, code: 'EMAIL_TAKEN'),
+      fails(ApiErrorKind.rejected, status: 409, code: ApiErrorCode.emailTaken),
     );
   });
 
@@ -91,6 +93,7 @@ void main() {
       baseUrl: 'http://fake',
       httpClient: MockClient((_) => Completer<http.Response>().future),
       timeout: const Duration(milliseconds: 10),
+      healthTimeout: const Duration(milliseconds: 10),
     );
     expect(client.get('/me'), fails(ApiErrorKind.unreachable));
   });

@@ -1,10 +1,11 @@
 import { Router, type Request, type RequestHandler, type Response } from 'express';
 import jwt from 'jsonwebtoken';
-import { DatabaseError, type Pool } from 'pg';
+import type { Pool } from 'pg';
 import { z } from 'zod';
-import { ApiError, forbidden, unauthorized } from './errors.js';
+import { write } from './database.js';
+import { ApiError } from './errors.js';
 import { checkPassword, hashPassword } from './passwords.js';
-import { nameText, parseBody } from './validation.js';
+import { nameText, parseInput } from './validation.js';
 
 export interface User {
   id: string;
@@ -47,24 +48,26 @@ export function createToken(userId: string, secret: string): string {
   });
 }
 
-function readUserId(token: string, secret: string): string | undefined {
+function readUserId(token: string, secret: string): string {
   try {
     const payload = jwt.verify(token, secret, { algorithms: ['HS256'], issuer: ISSUER });
-    return typeof payload === 'string' ? undefined : payload.sub;
-  } catch {
-    return undefined;
+    if (typeof payload !== 'string' && payload.sub) return payload.sub;
+  } catch (err) {
+    // The library checks the signature first, so a forged token never counts as expired.
+    if (err instanceof jwt.TokenExpiredError) throw new ApiError('SESSION_EXPIRED');
   }
+  throw new ApiError('LOGIN_REQUIRED');
 }
 
 /** Rejects requests without a valid token. Later handlers get the user from currentUser(res). */
 export function requireUser(pool: Pool, jwtSecret: string): RequestHandler {
   return async (req: Request, res: Response, next) => {
     const token = /^Bearer (\S+)$/i.exec(req.get('authorization') ?? '')?.[1];
-    const userId = token && readUserId(token, jwtSecret);
-    if (!userId) throw unauthorized('Please log in');
+    if (!token) throw new ApiError('LOGIN_REQUIRED');
+    const userId = readUserId(token, jwtSecret);
     // Read from the database each time, so deleted users and changed roles take effect at once.
     const { rows } = await pool.query<User>('SELECT id, name, email, role FROM users WHERE id = $1', [userId]);
-    if (!rows[0]) throw unauthorized('Please log in');
+    if (!rows[0]) throw new ApiError('LOGIN_REQUIRED');
     res.locals.user = rows[0];
     next();
   };
@@ -74,7 +77,13 @@ export const currentUser = (res: Response): User => res.locals.user as User;
 
 /** Use after requireUser. */
 export const requireOwner: RequestHandler = (_req, res, next) => {
-  if (currentUser(res).role !== 'owner') throw forbidden('Only business owners can do this');
+  if (currentUser(res).role !== 'owner') throw new ApiError('OWNERS_ONLY');
+  next();
+};
+
+/** Use after requireUser. */
+export const requireCustomer: RequestHandler = (_req, res, next) => {
+  if (currentUser(res).role !== 'customer') throw new ApiError('CUSTOMERS_ONLY');
   next();
 };
 
@@ -82,21 +91,21 @@ export function authRoutes(pool: Pool, jwtSecret: string): Router {
   const router = Router();
 
   router.post('/signup', async (req, res) => {
-    const input = parseBody(signupBody, req.body);
+    const input = await parseInput(signupBody, req.body);
     const passwordHash = await hashPassword(input.password);
     const user = await insertUser(pool, input, passwordHash);
     res.status(201).json({ token: createToken(user.id, jwtSecret), user });
   });
 
   router.post('/login', async (req, res) => {
-    const input = parseBody(loginBody, req.body);
+    const input = await parseInput(loginBody, req.body);
     const { rows } = await pool.query<User & { password_hash: string }>(
       'SELECT id, name, email, role, password_hash FROM users WHERE lower(email) = lower($1)',
       [input.email],
     );
     const row = rows[0];
     const matches = await checkPassword(row?.password_hash, input.password);
-    if (!row || !matches) throw unauthorized('Wrong email or password');
+    if (!row || !matches) throw new ApiError('WRONG_LOGIN');
     const user: User = { id: row.id, name: row.name, email: row.email, role: row.role };
     res.json({ token: createToken(user.id, jwtSecret), user });
   });
@@ -105,18 +114,13 @@ export function authRoutes(pool: Pool, jwtSecret: string): Router {
 }
 
 async function insertUser(pool: Pool, input: Omit<User, 'id'>, passwordHash: string): Promise<User> {
-  try {
-    const { rows } = await pool.query<User>(
-      `INSERT INTO users (name, email, password_hash, role) VALUES ($1, $2, $3, $4)
-       RETURNING id, name, email, role`,
-      [input.name, input.email, passwordHash, input.role],
-    );
-    return rows[0]!;
-  } catch (err) {
-    // The unique index decides, so two sign ups at the same moment cannot both succeed.
-    if (err instanceof DatabaseError && err.constraint === 'users_email_unique') {
-      throw new ApiError(409, 'EMAIL_TAKEN', 'An account with this email already exists');
-    }
-    throw err;
-  }
+  // The unique index on email decides, so two sign ups at the same moment cannot both succeed.
+  // RULE_ERRORS turns that into EMAIL_TAKEN.
+  const { rows } = await write<User>(
+    pool,
+    `INSERT INTO users (name, email, password_hash, role) VALUES ($1, $2, $3, $4)
+     RETURNING id, name, email, role`,
+    [input.name, input.email, passwordHash, input.role],
+  );
+  return rows[0]!;
 }

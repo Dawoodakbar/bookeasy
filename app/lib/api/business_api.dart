@@ -127,11 +127,15 @@ class BusinessApi {
 
   Future<DaysOff> createDaysOff(String staffId, DaysOffDetails details) async =>
       parseJson(
-        (await _client.post(_daysOffPath(staffId), {
+        await _client.post(_daysOffPath(staffId), {
           'startDate': '${details.start}',
           'endDate': '${details.end}',
-        }))['daysOff'],
-        DaysOff.fromJson,
+        }),
+        (json) => switch (json) {
+          {'daysOff': final daysOff, 'appointmentCount': final int count} =>
+            DaysOff.fromJson(daysOff, appointmentCount: count),
+          _ => throw const FormatException('Invalid days off'),
+        },
       );
 
   Future<void> deleteDaysOff(String staffId, String id) =>

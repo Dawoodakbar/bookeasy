@@ -1,20 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../api/api_client.dart';
-import '../../api/business_api.dart';
-import '../../api/session_client.dart';
 import '../../auth/auth_controller.dart';
 import '../../business/business_controllers.dart';
-import '../../error_messages.dart';
 import '../../logic/load_controller.dart';
 import '../../widgets/load_view.dart';
 import '../../widgets/log_out_button.dart';
+import '../../widgets/session_area.dart';
 import 'owner_shell.dart';
 import 'practice_form.dart';
 
-/// Everything an owner sees during one login. It has its own navigator and
-/// messages, so all its pages, dialogs and data go away with the session.
-class OwnerArea extends StatefulWidget {
+/// Everything an owner sees during one login.
+class OwnerArea extends StatelessWidget {
   const OwnerArea({
     super.key,
     required this.auth,
@@ -27,85 +24,72 @@ class OwnerArea extends StatefulWidget {
   final AuthSignedIn session;
 
   @override
-  State<OwnerArea> createState() => _OwnerAreaState();
-}
-
-class _OwnerAreaState extends State<OwnerArea> {
-  final _navigator = GlobalKey<NavigatorState>();
-  final _messenger = GlobalKey<ScaffoldMessengerState>();
-  late final OwnerControllers _controllers;
-
-  @override
-  void initState() {
-    super.initState();
-    final OwnerArea(:auth, :client, :session) = widget;
-    _controllers = OwnerControllers(
-      BusinessApi(
-        SessionClient(
-          client,
-          token: session.token,
-          onUnauthorized: () => auth.expireSession(session),
-        ),
-      ),
-    );
-    _controllers.business.load();
-    if (!session.savedOnDevice) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _messenger.currentState?.showSnackBar(
-          const SnackBar(
-            content: Text(loginNotSavedMessage),
-            duration: Duration(seconds: 10),
-          ),
-        ),
-      );
-    }
-  }
-
-  @override
-  void dispose() {
-    _controllers.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => ScaffoldMessenger(
-    key: _messenger,
-    child: NavigatorPopHandler(
-      onPopWithResult: (_) => _navigator.currentState?.maybePop(),
-      child: Navigator(
-        key: _navigator,
-        onGenerateRoute: (_) => MaterialPageRoute<void>(
-          builder: (_) =>
-              _OwnerHome(auth: widget.auth, controllers: _controllers),
-        ),
-      ),
-    ),
+  Widget build(BuildContext context) => SessionArea(
+    auth: auth,
+    client: client,
+    session: session,
+    create: (client) => OwnerControllers(client)..business.load(),
+    dispose: (controllers) => controllers.dispose(),
+    home: (controllers) => _OwnerHome(auth: auth, controllers: controllers),
   );
 }
 
-class _OwnerHome extends StatelessWidget {
+class _OwnerHome extends StatefulWidget {
   const _OwnerHome({required this.auth, required this.controllers});
 
   final AuthController auth;
   final OwnerControllers controllers;
 
   @override
+  State<_OwnerHome> createState() => _OwnerHomeState();
+}
+
+class _OwnerHomeState extends State<_OwnerHome> {
+  late final _business = widget.controllers.business;
+  bool _hadPractice = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _business.addListener(_closePagesOfOldPractice);
+  }
+
+  @override
+  void dispose() {
+    _business.removeListener(_closePagesOfOldPractice);
+    super.dispose();
+  }
+
+  /// Set up is the first page, so pages of a practice that is gone would hide
+  /// it.
+  void _closePagesOfOldPractice() {
+    final needsSetUp = _business.state is Loaded && _business.value == null;
+    if (_business.value != null) _hadPractice = true;
+    if (!_hadPractice || !needsSetUp) return;
+    _hadPractice = false;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
+  @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: controllers.business,
-    builder: (context, _) => switch (controllers.business.state) {
+    listenable: _business,
+    builder: (context, _) => switch (_business.state) {
       Loaded(value: final business?) => OwnerShell(
-        auth: auth,
-        controllers: controllers,
+        auth: widget.auth,
+        controllers: widget.controllers,
         business: business,
       ),
-      Loaded() => PracticeForm.setUp(auth: auth, controllers: controllers),
+      Loaded() => PracticeForm.setUp(
+        auth: widget.auth,
+        controllers: widget.controllers,
+      ),
       _ => Scaffold(
         appBar: AppBar(
           title: const Text('BookEasy'),
-          actions: [LogOutButton(auth: auth, inAppBar: true)],
+          actions: [LogOutButton(auth: widget.auth, inAppBar: true)],
         ),
         body: LoadView(
-          controller: controllers.business,
+          controller: _business,
           builder: (_, _) => const SizedBox.shrink(),
         ),
       ),

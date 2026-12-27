@@ -8,14 +8,23 @@ import 'package:bookeasy/auth/token_store.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'fake_appointments.dart';
 import 'fake_business.dart';
 
-/// Follows docs/api.md, in memory. Feature 2 is in [FakeBusiness].
+/// Follows docs/api.md, in memory. Practices are in [FakeBusiness].
 class FakeBackend {
+  FakeBackend([this.baseUrl = 'http://fake/api/']);
+
+  final String baseUrl;
   final requests = <http.Request>[];
   final _users = <String, Map<String, Object?>>{};
 
+  /// Nothing answers, not even the health check.
   bool offline = false;
+
+  /// What `GET /health` answers. These checks are not in [requests].
+  http.Response health = json(200, {'status': 'ok'});
+  int healthChecks = 0;
 
   /// When set, every request gets this answer.
   http.Response? forced;
@@ -34,7 +43,7 @@ class FakeBackend {
       _businesses.putIfAbsent(email, FakeBusiness.new);
 
   late final client = ApiClient(
-    baseUrl: 'http://fake/api/',
+    baseUrl: baseUrl,
     httpClient: MockClient(_handle),
   );
   late final api = AuthApi(client);
@@ -43,6 +52,11 @@ class FakeBackend {
     for (final request in requests)
       '${request.method} ${request.url.path.substring('/api'.length)}',
   ];
+
+  /// Hides the checks whether customers can find the practice.
+  void forgetRechecks() => requests.removeWhere(
+    (request) => request.method == 'GET' && request.url.path == '/api/business',
+  );
 
   void addUser({
     String name = 'Sara',
@@ -63,20 +77,40 @@ class FakeBackend {
     int status,
     String code, {
     Object? message = 'From server',
-  }) => json(status, {
-    'error': {'code': code, 'message': message},
-  });
+    Map<String, String>? fields,
+    String requestId = 'k3f9x2ab',
+    String? retryAfter,
+  }) => json(
+    status,
+    {
+      'error': {
+        'code': code,
+        'message': message,
+        'requestId': requestId,
+        'fields': ?fields,
+      },
+    },
+    headers: {'retry-after': ?retryAfter},
+  );
 
-  static http.Response json(int status, Object body) => http.Response(
+  static http.Response json(
+    int status,
+    Object body, {
+    Map<String, String> headers = const {},
+  }) => http.Response(
     jsonEncode(body),
     status,
-    headers: {'content-type': 'application/json; charset=utf-8'},
+    headers: {'content-type': 'application/json; charset=utf-8', ...headers},
   );
 
   static Map<String, Object?> _public(Map<String, Object?> user) =>
       {...user}..remove('password');
 
   Future<http.Response> _handle(http.Request request) async {
+    if (request.url.path == '/api/health') {
+      healthChecks++;
+      return offline ? throw http.ClientException('Failed to fetch') : health;
+    }
     requests.add(request);
     await hold?.future;
     if (offline) throw http.ClientException('Failed to fetch');
@@ -109,7 +143,7 @@ class FakeBackend {
         final body = jsonDecode(request.body) as Map<String, dynamic>;
         final user = _users[body['email']];
         if (user == null || user['password'] != body['password']) {
-          return error(401, 'UNAUTHORIZED');
+          return error(401, 'WRONG_LOGIN');
         }
         return json(200, {
           'token': tokenFor(user['email']! as String),
@@ -122,17 +156,71 @@ class FakeBackend {
             return json(200, {'user': _public(user)});
           }
         }
-        return error(401, 'UNAUTHORIZED');
+        return error(401, 'LOGIN_REQUIRED');
     }
     for (final user in _users.values) {
       final email = user['email']! as String;
       if (request.headers['Authorization'] == 'Bearer ${tokenFor(email)}') {
+        if (request.url.pathSegments.skip(1).first == 'practices') {
+          return _practices(request.url);
+        }
+        if (request.url.pathSegments.skip(1).first == 'appointments') {
+          return user['role'] == 'customer'
+              ? FakeAppointments(_businesses.values, email).handle(request)
+              : error(403, 'CUSTOMERS_ONLY');
+        }
         return user['role'] == 'owner'
             ? businessOf(email).handle(request)
-            : error(403, 'FORBIDDEN');
+            : error(403, 'OWNERS_ONLY');
       }
     }
-    return error(401, 'UNAUTHORIZED');
+    return error(401, 'LOGIN_REQUIRED');
+  }
+
+  /// Open to every logged-in user.
+  http.Response _practices(Uri url) {
+    final open = _businesses.values.where((business) => business.bookable);
+    http.Response one(
+      bool Function(FakeBusiness business) test,
+      http.Response Function(FakeBusiness business) answer,
+    ) {
+      final found = open.where(test).firstOrNull;
+      return found == null ? error(404, 'PRACTICE_NOT_FOUND') : answer(found);
+    }
+
+    http.Response page(FakeBusiness business) =>
+        json(200, {'practice': business.practice});
+
+    switch (url.pathSegments.skip(2).toList()) {
+      case []:
+        final words = (url.queryParameters['search'] ?? '')
+            .trim()
+            .toLowerCase()
+            .split(RegExp(r'\s+'));
+        final found = [
+          for (final business in open)
+            if (words.every(
+              '${business.summary['name']} ${business.summary['address']}'
+                  .toLowerCase()
+                  .contains,
+            ))
+              business.summary,
+        ]..sort((a, b) => '${a['name']}'.compareTo('${b['name']}'));
+        return json(200, {
+          'practices': found.take(50).toList(),
+          'hasMore': found.length > 50,
+        });
+      case ['by-code', final code]:
+        return one((business) => business.code == code.toUpperCase(), page);
+      case [final id]:
+        return one((business) => business.details!['id'] == id, page);
+      case [final id, 'slots']:
+        return one(
+          (business) => business.details!['id'] == id,
+          (business) => business.slotsFor(url.queryParameters),
+        );
+    }
+    return error(404, 'PATH_NOT_FOUND');
   }
 }
 

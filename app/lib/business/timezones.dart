@@ -19,6 +19,10 @@ const _newerNames = {
 String displayTimezone(String timezone) =>
     (_newerNames[timezone] ?? timezone).replaceAll('_', ' ');
 
+/// `America/New_York` becomes `New York`.
+String timezoneCity(String timezone) =>
+    displayTimezone(timezone).split('/').last;
+
 /// Keeps the time zones whose old or new name contains every typed word, in
 /// the order they are shown. Returns the server's names.
 List<String> searchTimezones(List<String> timezones, String query) {

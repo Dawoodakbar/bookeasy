@@ -2,18 +2,26 @@ import 'package:material_ui/material_ui.dart';
 
 import 'api/api_client.dart';
 import 'auth/auth_controller.dart';
+import 'booking/customer_data.dart';
 import 'models/user.dart';
-import 'screens/home_screen.dart';
+import 'screens/customer/find_dentist_screen.dart';
 import 'screens/log_in_screen.dart';
 import 'screens/owner/owner_area.dart';
 import 'screens/restore_screens.dart';
 import 'theme.dart';
+import 'widgets/session_area.dart';
 
 class BookEasyApp extends StatefulWidget {
-  const BookEasyApp({super.key, required this.auth, required this.client});
+  const BookEasyApp({
+    super.key,
+    required this.auth,
+    required this.client,
+    this.now = DateTime.now,
+  });
 
   final AuthController auth;
   final ApiClient client;
+  final DateTime Function() now;
 
   @override
   State<BookEasyApp> createState() => _BookEasyAppState();
@@ -39,13 +47,24 @@ class _BookEasyAppState extends State<BookEasyApp> {
           auth: widget.auth,
           state: state,
         ),
-        AuthSignedOut(:final message) => LogInScreen(
+        AuthSignedOut(:final reason) => LogInScreen(
           auth: widget.auth,
-          message: message,
+          signedOutBy: reason,
         ),
         final AuthSignedIn state => switch (state.user.role) {
-          UserRole.customer => HomeScreen(auth: widget.auth, state: state),
-          // The key gives every login its own owner area with its own data.
+          // The keys give every login its own area with its own data.
+          UserRole.customer => SessionArea(
+            key: ObjectKey(state),
+            auth: widget.auth,
+            client: widget.client,
+            session: state,
+            create: (client) => CustomerData(client, now: widget.now),
+            home: (customer) => FindDentistScreen(
+              auth: widget.auth,
+              customer: customer,
+              userName: state.user.name,
+            ),
+          ),
           UserRole.owner => OwnerArea(
             key: ObjectKey(state),
             auth: widget.auth,

@@ -2,22 +2,37 @@ import 'package:material_ui/material_ui.dart';
 
 /// A scrolling page with a comfortable width on large screens.
 class PageBody extends StatelessWidget {
-  const PageBody({super.key, required this.children});
+  const PageBody({super.key, required this.children, this.onRefresh});
 
   final List<Widget> children;
 
+  /// Called on pull down.
+  final Future<void> Function()? onRefresh;
+
   @override
-  Widget build(BuildContext context) => SafeArea(
+  Widget build(BuildContext context) => switch (onRefresh) {
+    final onRefresh? => RefreshIndicator(
+      onRefresh: onRefresh,
+      child: _scrolling(const AlwaysScrollableScrollPhysics()),
+    ),
+    null => _scrolling(null),
+  };
+
+  // As tall as the screen, so pulling down in the empty space works too.
+  Widget _scrolling(ScrollPhysics? physics) => SafeArea(
     top: false,
-    child: Align(
-      alignment: Alignment.topCenter,
+    child: SizedBox.expand(
       child: SingleChildScrollView(
+        physics: physics,
         padding: const EdgeInsets.all(16),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: children,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
           ),
         ),
       ),
@@ -60,6 +75,7 @@ class HintCard extends StatelessWidget {
     required this.message,
     this.actionLabel,
     this.onAction,
+    this.announce = false,
   });
 
   final IconData icon;
@@ -68,28 +84,54 @@ class HintCard extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
 
+  /// Lets screen readers say it as soon as it appears. This has to be inside
+  /// the card: around it, the card would hide its text from the announcement.
+  final bool announce;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Card.outlined(
       margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, color: theme.colorScheme.primary),
-            const SizedBox(height: 12),
-            Text(title, style: theme.textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text(message),
-            if (actionLabel case final label?) ...[
-              const SizedBox(height: 16),
-              FilledButton.tonal(onPressed: onAction, child: Text(label)),
+      child: Semantics(
+        liveRegion: announce,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, color: theme.colorScheme.primary),
+              const SizedBox(height: 12),
+              Text(title, style: theme.textTheme.titleMedium),
+              const SizedBox(height: 4),
+              Text(message),
+              if (actionLabel case final label?) ...[
+                const SizedBox(height: 16),
+                FilledButton.tonal(onPressed: onAction, child: Text(label)),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// A read-only list of labels and values.
+class DetailsList extends StatelessWidget {
+  const DetailsList(this.details, {super.key});
+
+  final List<(String label, String value)> details;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      for (final (label, value) in details)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(label, style: Theme.of(context).textTheme.labelLarge),
+          subtitle: Text(value, style: Theme.of(context).textTheme.bodyLarge),
+        ),
+    ],
+  );
 }

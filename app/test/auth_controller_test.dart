@@ -5,6 +5,7 @@ import 'package:bookeasy/auth/token_store.dart';
 import 'package:bookeasy/config.dart';
 import 'package:bookeasy/auth/validators.dart';
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -74,6 +75,24 @@ void main() {
       await auth.restore();
       expect(auth.state, isA<AuthRestoreFailed>());
     });
+  });
+
+  test('storage errors are logged without their text', () async {
+    final oldPrint = debugPrint;
+    final lines = <String>[];
+    debugPrint = (line, {wrapWidth}) => lines.add(line!);
+    addTearDown(() => debugPrint = oldPrint);
+    final store = FakeTokenStore(saved)..broken = true;
+    final auth = controllerFor(backend, store);
+    addTearDown(auth.dispose);
+    await auth.restore();
+    await auth.logIn(email: 'sara@example.com', password: 'password1');
+    for (final what in ['reading the saved', 'saving the', 'erasing the']) {
+      expect(lines, contains(contains('while $what')), reason: what);
+    }
+    expect(lines.join(), contains('UnsupportedError'));
+    expect(lines.join(), isNot(contains('storage')));
+    expect(lines.join(), isNot(contains(saved)));
   });
 
   test('log in still works when the token cannot be saved', () async {

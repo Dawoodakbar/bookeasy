@@ -4,9 +4,11 @@ import '../../api/business_api.dart';
 import '../../business/business_controllers.dart';
 import '../../business/business_validators.dart';
 import '../../business/money.dart';
+import '../../error_messages.dart';
 import '../../logic/load_controller.dart';
 import '../../models/service.dart';
 import '../../widgets/editor_screen.dart';
+import '../../widgets/form_controller.dart';
 
 /// Adds a service, or edits [service].
 class ServiceForm extends StatefulWidget {
@@ -27,6 +29,7 @@ class ServiceForm extends StatefulWidget {
 
 class _ServiceFormState extends State<ServiceForm> {
   late final (String, String, String) _initial;
+  final _form = FormController();
   final _attempt = CreateAttempt<ServiceDetails>();
   late final TextEditingController _name;
   late final TextEditingController _duration;
@@ -51,6 +54,7 @@ class _ServiceFormState extends State<ServiceForm> {
 
   @override
   void dispose() {
+    _form.dispose();
     _name.dispose();
     _duration.dispose();
     _price.dispose();
@@ -72,25 +76,34 @@ class _ServiceFormState extends State<ServiceForm> {
 
   @override
   Widget build(BuildContext context) => EditorScreen<void>(
+    form: _form,
+    limitMessage: serviceLimitMessage,
     title: widget.service == null ? 'Add service' : 'Edit service',
     dirty: (_name.text, _duration.text, _price.text) != _initial,
     onChanged: () => setState(() {}),
     onSave: _save,
     builder: (context, save) => [
       TextFormField(
+        key: _form['name'].key,
         controller: _name,
-        validator: validateItemName,
+        focusNode: _form['name'].focus,
+        validator: _form['name'].check(validateItemName),
+        onChanged: _form['name'].changed,
         textCapitalization: TextCapitalization.sentences,
         textInputAction: TextInputAction.next,
         decoration: const InputDecoration(
           labelText: 'Name',
           hintText: 'Such as cleaning',
+          errorMaxLines: 3,
         ),
       ),
       const SizedBox(height: 16),
       TextFormField(
+        key: _form['durationMin'].key,
         controller: _duration,
-        validator: validateDuration,
+        focusNode: _form['durationMin'].focus,
+        validator: _form['durationMin'].check(validateDuration),
+        onChanged: _form['durationMin'].changed,
         keyboardType: TextInputType.number,
         textInputAction: TextInputAction.next,
         decoration: const InputDecoration(
@@ -102,8 +115,11 @@ class _ServiceFormState extends State<ServiceForm> {
       ),
       const SizedBox(height: 16),
       TextFormField(
+        key: _form['priceCents'].key,
         controller: _price,
-        validator: validatePrice,
+        focusNode: _form['priceCents'].focus,
+        validator: _form['priceCents'].check(validatePrice),
+        onChanged: _form['priceCents'].changed,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         textInputAction: TextInputAction.done,
         onFieldSubmitted: (_) => save(),

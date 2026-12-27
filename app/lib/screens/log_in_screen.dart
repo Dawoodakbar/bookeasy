@@ -6,99 +6,106 @@ import '../auth/auth_controller.dart';
 import '../error_messages.dart';
 import '../auth/validators.dart';
 import '../widgets/auth_layout.dart';
+import '../widgets/form_controller.dart';
 import '../widgets/form_widgets.dart';
 import 'sign_up_screen.dart';
 
 class LogInScreen extends StatefulWidget {
-  const LogInScreen({super.key, required this.auth, this.message});
+  const LogInScreen({super.key, required this.auth, this.signedOutBy});
 
   final AuthController auth;
 
-  /// Shown at first, such as why the user was signed out.
-  final String? message;
+  /// Why the user was signed out, when it was not their choice.
+  final ApiException? signedOutBy;
 
   @override
   State<LogInScreen> createState() => _LogInScreenState();
 }
 
 class _LogInScreenState extends State<LogInScreen> {
-  final _form = GlobalKey<FormState>();
+  late final _form = FormController(
+    error: switch (widget.signedOutBy) {
+      final error? => signedOutError(error),
+      null => null,
+    },
+  );
   final _email = TextEditingController();
   final _password = TextEditingController();
-  bool _busy = false;
-  late String? _error = widget.message;
 
   @override
   void dispose() {
+    _form.dispose();
     _email.dispose();
     _password.dispose();
     super.dispose();
   }
 
-  /// Returns whether the user is now signed in.
-  Future<bool> _submit() async {
-    if (_busy || !_form.currentState!.validate()) return false;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await widget.auth.logIn(
+  Future<void> _submit() async {
+    final done = await _form.submit(
+      () => widget.auth.logIn(
         email: _email.text.trim(),
         password: _password.text,
-      );
-      TextInput.finishAutofillContext();
-      return true;
-    } on ApiException catch (error) {
-      if (mounted) setState(() => _error = logInErrorMessage(error));
-      return false;
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+      ),
+      describe: logInError,
+    );
+    if (!done) return;
+    TextInput.finishAutofillContext();
+    if (mounted) _form.release();
   }
 
-  void _openSignUp() => Navigator.of(context).push(
-    MaterialPageRoute<void>(builder: (_) => SignUpScreen(auth: widget.auth)),
-  );
+  /// Sign up gives back an email that already has an account.
+  Future<void> _openSignUp() async {
+    final email = await Navigator.of(context).push(
+      MaterialPageRoute<String>(
+        builder: (_) => SignUpScreen(auth: widget.auth),
+      ),
+    );
+    if (email == null || !mounted) return;
+    _email.text = email;
+    _form['email'].changed();
+    _form['password'].focus.requestFocus();
+  }
 
   @override
-  Widget build(BuildContext context) => AuthLayout(
+  Widget build(BuildContext context) =>
+      ListenableBuilder(listenable: _form, builder: (_, _) => _page());
+
+  Widget _page() => AuthLayout(
     title: 'Log in',
     subtitle: 'Welcome back to BookEasy.',
     child: Form(
-      key: _form,
+      key: _form.key,
       child: AutofillGroup(
         onDisposeAction: AutofillContextAction.cancel,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (_error case final error?) ...[
-              ErrorBanner(error),
-              const SizedBox(height: 16),
-            ],
             EmailField(
+              field: _form['email'],
               controller: _email,
-              readOnly: _busy,
+              readOnly: _form.busy,
               validator: validateEmail,
             ),
             const SizedBox(height: 16),
             PasswordField(
+              field: _form['password'],
               controller: _password,
-              readOnly: _busy,
+              readOnly: _form.busy,
               validator: validateExistingPassword,
               autofillHint: AutofillHints.password,
               onSubmitted: _submit,
             ),
             const SizedBox(height: 24),
+            FormErrorBanner(form: _form, onRetry: _submit),
             SubmitButton(
+              form: _form,
               label: 'Log in',
               busyLabel: 'Logging in...',
-              busy: _busy,
               onPressed: _submit,
             ),
             const SizedBox(height: 16),
             TextButton(
-              onPressed: _busy ? null : _openSignUp,
+              onPressed: _form.busy ? null : _openSignUp,
               child: const Text('New to BookEasy? Create an account'),
             ),
           ],

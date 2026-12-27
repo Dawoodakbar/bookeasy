@@ -3,8 +3,9 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import { currentBusiness } from './currentBusiness.js';
 import { changeBusiness, type Database } from './database.js';
-import { invalidInput, notFound } from './errors.js';
-import { idText, nameText, parseBody, pathId } from './validation.js';
+import { ApiError, type Fields } from './errors.js';
+import { requireNoAppointments, requireRoom } from './limits.js';
+import { idText, nameText, parseInput, pathId } from './validation.js';
 
 interface StaffMember {
   id: string;
@@ -20,17 +21,30 @@ const staffBody = z.object({
     .refine((ids) => new Set(ids).size === ids.length, 'The same service is listed twice'),
 });
 
-export function staffRoutes(pool: Pool): Router {
+const UNKNOWN_SERVICE = { serviceIds: 'A chosen service does not exist' };
+
+export function staffRoutes(pool: Pool, now: () => Date): Router {
   const router = Router();
+
+  const readStaff = (body: unknown, businessId: string) =>
+    parseInput(staffBody, body, async ({ serviceIds }): Promise<Fields> => {
+      if (!serviceIds?.length) return {};
+      const { rowCount } = await pool.query(
+        'SELECT 1 FROM services WHERE id = ANY($1::uuid[]) AND business_id = $2 AND archived_at IS NULL',
+        [serviceIds, businessId],
+      );
+      return rowCount === serviceIds.length ? {} : UNKNOWN_SERVICE;
+    });
 
   router.get('/', async (_req, res) => {
     res.json({ staff: await listStaff(pool, currentBusiness(res).id) });
   });
 
   router.post('/', async (req, res) => {
-    const input = parseBody(staffBody, req.body);
+    const input = await readStaff(req.body, currentBusiness(res).id);
     const businessId = currentBusiness(res).id;
     const staffMember = await changeBusiness(pool, businessId, async (db) => {
+      await requireRoom(db, 'staff', businessId);
       const { rows } = await db.query<{ id: string }>(
         'INSERT INTO staff (business_id, name) VALUES ($1, $2) RETURNING id',
         [businessId, input.name],
@@ -41,27 +55,32 @@ export function staffRoutes(pool: Pool): Router {
   });
 
   router.put('/:id', async (req, res) => {
-    const id = pathId(req.params.id);
-    const input = parseBody(staffBody, req.body);
+    const id = pathId(req.params.id, 'STAFF_NOT_FOUND');
+    const input = await readStaff(req.body, currentBusiness(res).id);
     const businessId = currentBusiness(res).id;
     const staffMember = await changeBusiness(pool, businessId, async (db) => {
       const { rowCount } = await db.query(
         'UPDATE staff SET name = $3 WHERE id = $1 AND business_id = $2 AND archived_at IS NULL',
         [id, businessId, input.name],
       );
-      if (!rowCount) throw notFound();
+      if (!rowCount) throw new ApiError('STAFF_NOT_FOUND');
       return saveServices(db, businessId, id, input.serviceIds);
     });
     res.json({ staffMember });
   });
 
   router.delete('/:id', async (req, res) => {
-    const { rowCount } = await pool.query(
-      `UPDATE staff SET archived_at = now()
-       WHERE id = $1 AND business_id = $2 AND archived_at IS NULL`,
-      [pathId(req.params.id), currentBusiness(res).id],
-    );
-    if (!rowCount) throw notFound();
+    const id = pathId(req.params.id, 'STAFF_NOT_FOUND');
+    const businessId = currentBusiness(res).id;
+    await changeBusiness(pool, businessId, async (db) => {
+      const { rowCount } = await db.query(
+        `UPDATE staff SET archived_at = now()
+         WHERE id = $1 AND business_id = $2 AND archived_at IS NULL`,
+        [id, businessId],
+      );
+      if (!rowCount) throw new ApiError('STAFF_NOT_FOUND');
+      await requireNoAppointments(db, 'staff_id', id, now()); // Undoes the archiving.
+    });
     res.status(204).end();
   });
 
@@ -74,7 +93,7 @@ export async function requireStaff(db: Database, businessId: string, staffId: st
     'SELECT 1 FROM staff WHERE id = $1 AND business_id = $2 AND archived_at IS NULL',
     [staffId, businessId],
   );
-  if (!rowCount) throw notFound();
+  if (!rowCount) throw new ApiError('STAFF_NOT_FOUND');
 }
 
 /** Replaces the services of a staff member. Only call inside changeBusiness. */
@@ -91,7 +110,10 @@ async function saveServices(
      WHERE id = ANY($2::uuid[]) AND business_id = $3 AND archived_at IS NULL`,
     [staffId, serviceIds, businessId],
   );
-  if (rowCount !== serviceIds.length) throw invalidInput('A chosen service does not exist');
+  // Checked before too, but a service can be archived in between.
+  if (rowCount !== serviceIds.length) {
+    throw new ApiError('INVALID_INPUT', { message: UNKNOWN_SERVICE.serviceIds, fields: UNKNOWN_SERVICE });
+  }
   return (await listStaff(db, businessId, staffId))[0]!;
 }
 

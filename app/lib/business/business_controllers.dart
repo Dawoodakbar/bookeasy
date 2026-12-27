@@ -1,5 +1,8 @@
+import '../api/api_error_code.dart';
 import '../api/api_exception.dart';
 import '../api/business_api.dart';
+import '../api/practices_api.dart';
+import '../api/session_client.dart';
 import '../logic/load_controller.dart';
 import '../models/business.dart';
 import '../models/days_off.dart';
@@ -10,21 +13,39 @@ import '../models/work_period.dart';
 /// Everything the owner area needs for one login. It is thrown away when the
 /// session ends, so nothing carries over to the next user.
 class OwnerControllers {
-  OwnerControllers(this._api)
-    : business = BusinessController(_api),
-      services = ServicesController(_api),
-      staff = StaffController(_api),
-      timezones = TimezonesController(_api);
+  OwnerControllers(this._client);
 
-  final BusinessApi _api;
-  final BusinessController business;
-  final ServicesController services;
-  final StaffController staff;
-  final TimezonesController timezones;
+  final SessionClient _client;
+
+  late final BusinessApi _api = BusinessApi(
+    _client.reportingTo((error) {
+      if (error.code == ApiErrorCode.businessNotSetUp) business.markNotSetUp();
+    }),
+  );
+
+  /// For the preview of the page customers see.
+  late final practicesApi = PracticesApi(_client);
+
+  late final BusinessController business = BusinessController(_api);
+  late final timezones = TimezonesController(_api);
+
+  // Any of these can change whether customers can find the practice.
+  late final services = ServicesController(
+    _api,
+    onChanged: business.recheckAfterChange,
+  );
+  late final staff = StaffController(
+    _api,
+    onChanged: business.recheckAfterChange,
+  );
 
   /// The caller disposes these two.
   WorkingHoursController workingHoursOf(String staffId) =>
-      WorkingHoursController(_api, staffId);
+      WorkingHoursController(
+        _api,
+        staffId,
+        onChanged: business.recheckAfterChange,
+      );
   DaysOffController daysOffOf(String staffId) =>
       DaysOffController(_api, staffId);
 
@@ -47,9 +68,14 @@ class BusinessController extends LoadController<Business?> {
     try {
       return await _api.business();
     } on ApiException catch (error) {
-      if (error.isNotFound) return null;
+      if (error.code == ApiErrorCode.businessNotSetUp) return null;
       rethrow;
     }
+  }
+
+  /// Any request can find out that there is no practice, which opens set up.
+  void markNotSetUp() {
+    if (value != null) apply(null);
   }
 
   /// Whether an earlier create may have been saved without an answer.
@@ -61,9 +87,11 @@ class BusinessController extends LoadController<Business?> {
     try {
       apply(await _api.createBusiness(details));
     } on ApiException catch (error) {
-      final exists = error.code == 'BUSINESS_EXISTS';
+      final exists = error.code == ApiErrorCode.businessExists;
       if (!exists && !error.isUncertain) rethrow;
       if (error.isUncertain) _mayHaveCreated = true;
+
+      if (error.serverIsUnreachable) rethrow;
 
       Business? existing;
       try {
@@ -78,6 +106,39 @@ class BusinessController extends LoadController<Business?> {
     }
   }
 
+  bool _mayBeOutdated = false;
+
+  /// True after a change or a failed check, until the server has said again
+  /// whether customers can find the practice.
+  bool get mayBeOutdated => _mayBeOutdated;
+
+  int _checks = 0;
+  bool get checking => _checks > 0;
+
+  Future<void> recheckAfterChange([ApiException? error]) async {
+    _mayBeOutdated = true;
+    await (error == null ? refresh() : refreshAfter(error));
+  }
+
+  @override
+  Future<bool> refresh() async {
+    _checks++;
+    notifyListeners();
+    final done = await super.refresh();
+    _checks--;
+    if (done) _mayBeOutdated = false;
+    if (refreshError != null) _mayBeOutdated = true;
+    notifyListeners();
+    return done;
+  }
+
+  /// The answer to a save also says whether customers can find the practice.
+  @override
+  void apply(Business? value) {
+    _mayBeOutdated = false;
+    super.apply(value);
+  }
+
   static BusinessDetails _detailsOf(Business business) => (
     name: business.name,
     address: business.address,
@@ -89,7 +150,7 @@ class BusinessController extends LoadController<Business?> {
     try {
       apply(await _api.updateBusiness(details));
     } on ApiException catch (error) {
-      if (error.isUncertain) await refresh();
+      if (error.isUncertain) await recheckAfterChange(error);
       rethrow;
     }
   }
@@ -108,7 +169,7 @@ int _compareNames(String a, String b) =>
     a.toLowerCase().compareTo(b.toLowerCase());
 
 class ServicesController extends ListController<Service> {
-  ServicesController(this._api);
+  ServicesController(this._api, {super.onChanged});
 
   final BusinessApi _api;
 
@@ -140,7 +201,7 @@ class ServicesController extends ListController<Service> {
   Future<Set<String>> keepActive(Set<String> ids) async {
     Set<String> active() => {...?value?.map(idOf)};
     if (!active().containsAll(ids) && !await refresh()) {
-      throw const NotSentException();
+      throw NotSentException(lastError);
     }
     return ids.intersection(active());
   }
@@ -153,7 +214,7 @@ class ServicesController extends ListController<Service> {
 }
 
 class StaffController extends ListController<StaffMember> {
-  StaffController(this._api);
+  StaffController(this._api, {super.onChanged});
 
   final BusinessApi _api;
 
@@ -190,7 +251,9 @@ class StaffController extends ListController<StaffMember> {
 }
 
 class WorkingHoursController extends LoadController<List<WorkPeriod>> {
-  WorkingHoursController(this._api, this._staffId);
+  WorkingHoursController(this._api, this._staffId, {this.onChanged});
+
+  final ChangeCallback? onChanged;
 
   final BusinessApi _api;
   final String _staffId;
@@ -199,14 +262,14 @@ class WorkingHoursController extends LoadController<List<WorkPeriod>> {
   Future<List<WorkPeriod>> fetch() => _api.workingHours(_staffId);
 
   /// Replaces the whole week.
-  Future<void> save(List<WorkPeriod> periods) async {
+  Future<void> save(List<WorkPeriod> periods) => reportChange(() async {
     try {
       apply(await _api.saveWorkingHours(_staffId, periods));
     } on ApiException catch (error) {
-      if (error.isUncertain) await refresh();
+      if (error.isUncertain) await refreshAfter(error);
       rethrow;
     }
-  }
+  }, onChanged);
 }
 
 class DaysOffController extends ListController<DaysOff> {
@@ -242,4 +305,17 @@ class DaysOffController extends ListController<DaysOff> {
 
   Future<void> remove(String id) =>
       removeItem(id, () => _api.deleteDaysOff(_staffId, id));
+}
+
+/// The next thing to do before customers can find the practice.
+enum SetUpStep { service, staffForService, workingHours }
+
+/// Only for a practice that is not bookable. The first two steps can be seen in
+/// the lists; when both are done, the working hours must be missing.
+SetUpStep nextSetUpStep(List<Service> services, List<StaffMember> staff) {
+  if (services.isEmpty) return SetUpStep.service;
+  final offered = {for (final member in staff) ...member.serviceIds};
+  return services.any((service) => offered.contains(service.id))
+      ? SetUpStep.workingHours
+      : SetUpStep.staffForService;
 }

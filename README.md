@@ -3,7 +3,7 @@
 Appointment booking for dentists. One Flutter app for customers and practice owners,
 with a Node.js and PostgreSQL backend.
 
-**Working so far:** accounts, and setting up a practice. See [the plan](docs/phases.md).
+**Working so far:** accounts, setting up a practice, finding a dentist, and booking, rescheduling and cancelling. See [the plan](docs/phases.md).
 
 ## Run it
 
@@ -22,17 +22,14 @@ flutter build web
 cd ..
 ```
 
-Backend, in one terminal:
+Every time, from the project folder:
 
 ```bash
-scripts/db.sh start && cd backend && npm start
+scripts/start.sh
 ```
 
-App, in a second terminal, then open http://localhost:8080:
-
-```bash
-python3 scripts/serve_app.py
-```
+Then open http://localhost:8080 and create an account; there are no ready-made ones.
+Keep the terminal open. Ctrl+C stops the backend and the app.
 
 ## Tests
 

@@ -3,12 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../business/business_controllers.dart';
 import '../../business/timezones.dart';
 import '../../business/week.dart';
+import '../../error_messages.dart';
 import '../../models/days_off.dart';
 import '../../models/staff_member.dart';
 import '../../models/work_period.dart';
 import '../../widgets/dialogs.dart';
 import '../../widgets/load_view.dart';
 import '../../widgets/page_widgets.dart';
+import '../../widgets/time_format.dart';
 import 'days_off_form.dart';
 import 'hours_form.dart';
 import 'staff_form.dart';
@@ -58,8 +60,47 @@ class _StaffPageState extends State<StaffPage> {
       title: 'Remove ${member.name}?',
       message: 'Patients will no longer be able to book them.',
       remove: () => widget.controllers.staff.remove(member.id),
+      describe: (error) => removeError(
+        error,
+        hasAppointments: staffHasAppointments(member.name),
+      ),
     );
     if (removed && mounted) Navigator.pop(context);
+  }
+
+  Future<void> _addDaysOff() async {
+    final added = await Navigator.push(
+      context,
+      MaterialPageRoute<DaysOff>(
+        builder: (_) => DaysOffForm(daysOff: _daysOff),
+      ),
+    );
+    // Null when the answer was lost and the list showed that it was saved.
+    final count = added?.appointmentCount;
+    if (added == null || count == 0 || !mounted) return;
+    await showDialog<void>(
+      context: context,
+      useRootNavigator: false,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: Text(switch (count) {
+          null => 'Check for booked appointments',
+          1 => '1 appointment stays booked',
+          _ => '$count appointments stay booked',
+        }),
+        content: Text(
+          '${added.label} is saved, and nobody can book these days any more. '
+          'Appointments that were already booked on these days are not '
+          'cancelled. Please contact those patients if you cannot see them.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _removeDaysOff(DaysOff daysOff) => confirmRemove(
@@ -177,7 +218,7 @@ class _StaffPageState extends State<StaffPage> {
       SectionHeader(
         'Days off',
         action: OutlinedButton(
-          onPressed: () => _push(DaysOffForm(daysOff: _daysOff)),
+          onPressed: _addDaysOff,
           child: const Text('Add days off'),
         ),
       ),

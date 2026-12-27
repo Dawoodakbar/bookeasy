@@ -60,7 +60,7 @@ void main() {
   }
 
   for (final (role, home) in [
-    ('customer', 'Customer account'),
+    ('customer', 'Find a dentist'),
     ('owner', 'Set up your practice'),
   ]) {
     testWidgets('log in as $role, then log out', (tester) async {
@@ -82,7 +82,7 @@ void main() {
   }
 
   for (final (label, role, home) in [
-    ('Customer', 'customer', 'Customer account'),
+    ('Customer', 'customer', 'Find a dentist'),
     ('Business owner', 'owner', 'Set up your practice'),
   ]) {
     testWidgets('sign up as $role', (tester) async {
@@ -163,17 +163,14 @@ void main() {
     await tap(tester, createAccount);
     await tester.pumpAndSettle();
     expect(
-      find.text(
-        "We didn't get an answer from BookEasy. Your account may have been "
-        'created, so try logging in first.',
-      ),
+      find.textContaining('What you typed is still here.'),
       findsOneWidget,
     );
     expect(find.text('Sara'), findsOneWidget, reason: 'form is kept');
   });
 
   for (final (status, code, message) in [
-    (429, 'RATE_LIMITED', 'Too many tries. Please wait and try again.'),
+    (429, 'RATE_LIMITED', 'Too many tries. Please wait a few minutes'),
     (500, 'INTERNAL_ERROR', 'Something went wrong on our side.'),
   ]) {
     testWidgets('$code is shown on log in and sign up', (tester) async {
@@ -309,7 +306,7 @@ void main() {
     store.broken = true;
     await start(tester);
     await tester.pumpAndSettle();
-    expect(find.text('Retry'), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
     expect(find.text('You have not been logged out.'), findsNothing);
     await tap(tester, find.text('Log in again'));
     await tester.pumpAndSettle();
@@ -319,7 +316,7 @@ void main() {
     await tester.pump(AuthController.cleanUpInterval);
   });
 
-  testWidgets('Retry and Log out are disabled while logging out', (
+  testWidgets('Try again and Log out are disabled while logging out', (
     tester,
   ) async {
     backend.offline = true;
@@ -338,7 +335,7 @@ void main() {
           ),
         )
         .enabled;
-    expect(enabled('Retry'), isFalse);
+    expect(enabled('Try again'), isFalse);
     expect(enabled('Log out'), isFalse);
 
     hold.complete();
@@ -404,7 +401,7 @@ void main() {
     expect(store.token, saved);
 
     backend.offline = false;
-    await tap(tester, find.text('Retry'));
+    await tap(tester, find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.text('Hello, Sara'), findsOneWidget);
   });

@@ -1,36 +1,54 @@
 import cors from 'cors';
-import express, { type Express } from 'express';
-import { rateLimit } from 'express-rate-limit';
+import express, { type Express, type Response } from 'express';
+import { rateLimit, type Options } from 'express-rate-limit';
 import type { Pool } from 'pg';
-import { authRoutes, currentUser, requireOwner, requireUser } from './auth.js';
+import { appointmentRoutes } from './appointments.js';
+import { authRoutes, currentUser, requireCustomer, requireOwner, requireUser } from './auth.js';
 import { businessRoutes } from './business.js';
-import { ApiError, errorHandler, notFoundHandler } from './errors.js';
+import { addRequestId, handleErrors, limitTime, pathNotFound } from './errorHandling.js';
+import { ApiError } from './errors.js';
+import { health } from './health.js';
+import type { Log } from './log.js';
+import { practiceRoutes } from './practices.js';
+import { REQUEST_LIMIT_MS } from './timeouts.js';
 import { timezoneList } from './timezones.js';
 
 export interface AppOptions {
   pool: Pool;
+  /** A separate connection for GET /health. */
+  healthPool: Pool;
   jwtSecret: string;
   /** Tries per 15 minutes, per IP address, counted separately for sign up and login. */
   authRateLimit: number;
+  /** Requests per minute, per user, for all /practices and /appointments paths together. */
+  practiceRateLimit: number;
   /** How many proxies in front of the server to trust for the visitor's IP address; 0 = none. */
   trustProxyHops: number;
   /** Lets web pages on localhost call the API (the Flutter app in Chrome). */
   allowLocalOrigins: boolean;
+  /** Where log lines go; the terminal by default. */
+  log?: Log;
+  /** Requests that take longer than this get a 503. */
+  requestLimitMs?: number;
   /** The clock; tests replace it. */
   now?: () => Date;
 }
 
+const MAX_BODY_BYTES = 16 * 1024;
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 export function createApp(options: AppOptions): Express {
-  const { pool, jwtSecret, authRateLimit, trustProxyHops, allowLocalOrigins, now = () => new Date() } = options;
+  const { pool, jwtSecret, authRateLimit, practiceRateLimit, trustProxyHops, allowLocalOrigins } = options;
+  const { log = console.error, requestLimitMs = REQUEST_LIMIT_MS } = options;
+  const now = options.now ?? (() => new Date());
   const app = express();
   app.disable('x-powered-by');
   app.disable('etag');
   // Always a number, never `true`: that would let anyone fake their IP address and skip the rate limit.
   app.set('trust proxy', trustProxyHops);
 
-  // CORS comes first so the browser app can also read error responses.
+  app.use(addRequestId);
+  // CORS comes before everything that can fail, so the browser app can read every error.
   app.use(
     cors({
       origin: allowLocalOrigins ? LOCAL_ORIGIN : false,
@@ -45,10 +63,23 @@ export function createApp(options: AppOptions): Express {
     next();
   });
 
+  app.get('/api/health', health(options.healthPool));
   for (const path of ['/api/auth/signup', '/api/auth/login']) {
     app.use(path, authLimiter(authRateLimit));
   }
-  app.use(express.json({ limit: '16kb' }));
+  app.use((req, _res, next) => {
+    // express.json would first receive all of it, and only then refuse it.
+    if (Number(req.headers['content-length']) > MAX_BODY_BYTES) throw new ApiError('BODY_TOO_LARGE');
+    next();
+  });
+  app.use(express.json({ limit: MAX_BODY_BYTES }));
+  app.use((req, _res, next) => {
+    // express.json skips a body that is not labelled as JSON.
+    const hasBody = req.headers['transfer-encoding'] !== undefined || Number(req.headers['content-length']) > 0;
+    if (hasBody && req.body === undefined) throw new ApiError('INVALID_JSON');
+    next();
+  });
+  app.use(limitTime(requestLimitMs, log));
 
   app.use('/api/auth', authRoutes(pool, jwtSecret));
   const loggedIn = requireUser(pool, jwtSecret);
@@ -61,20 +92,34 @@ export function createApp(options: AppOptions): Express {
     res.json({ timezones: await timezones() });
   });
   app.use('/api/business', loggedIn, requireOwner, businessRoutes({ pool, timezones, now }));
+  const limited = practiceLimiter(practiceRateLimit); // One counter for both.
+  app.use('/api/practices', loggedIn, limited, practiceRoutes(pool, now));
+  app.use('/api/appointments', loggedIn, limited, requireCustomer, appointmentRoutes(pool, now));
 
-  app.use(notFoundHandler);
-  app.use(errorHandler);
+  app.use(pathNotFound);
+  app.use(handleErrors(log));
   return app;
 }
 
-function authLimiter(limit: number) {
-  return rateLimit({
+/** Per IP address, because nobody is logged in yet. */
+const authLimiter = (limit: number) =>
+  rateLimit({
     windowMs: 15 * 60 * 1000,
     limit,
-    standardHeaders: 'draft-8',
-    legacyHeaders: false,
-    handler: (_req, _res, next) => {
-      next(new ApiError(429, 'RATE_LIMITED', 'Too many tries. Please wait a few minutes and try again'));
-    },
+    ...limiterAnswer('Too many tries. Please wait a few minutes and try again'),
   });
-}
+
+/** Per user, so people who share an internet connection do not share a limit. Use after requireUser. */
+const practiceLimiter = (limit: number) =>
+  rateLimit({
+    windowMs: 60 * 1000,
+    limit,
+    keyGenerator: (_req, res) => currentUser(res as Response).id,
+    ...limiterAnswer('Too many requests. Please wait a minute and try again'),
+  });
+
+const limiterAnswer = (message: string): Partial<Options> => ({
+  standardHeaders: 'draft-8', // With this on, the library also sends Retry-After, in seconds.
+  legacyHeaders: false,
+  handler: (_req, _res, next) => next(new ApiError('RATE_LIMITED', { message })),
+});

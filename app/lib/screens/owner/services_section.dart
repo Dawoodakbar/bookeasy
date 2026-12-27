@@ -2,18 +2,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../business/business_controllers.dart';
 import '../../business/money.dart';
+import '../../error_messages.dart';
 import '../../models/business.dart';
 import '../../models/service.dart';
 import '../../widgets/dialogs.dart';
 import '../../widgets/load_view.dart';
 import '../../widgets/page_widgets.dart';
+import '../../widgets/time_format.dart';
 import 'service_form.dart';
-
-/// Such as `45 min` or `1 h 30 min`.
-String formatDuration(int minutes) => [
-  if (minutes >= 60) '${minutes ~/ 60} h',
-  if (minutes % 60 != 0) '${minutes % 60} min',
-].join(' ');
 
 class ServicesSection extends StatelessWidget {
   const ServicesSection({
@@ -45,6 +41,10 @@ class ServicesSection extends StatelessWidget {
         'It will disappear from this list and from every staff member who '
         'offers it.',
     remove: () => controllers.services.remove(service.id),
+    describe: (error) => removeError(
+      error,
+      hasAppointments: serviceHasAppointments(service.name),
+    ),
   );
 
   @override

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:bookeasy/api/api_error_code.dart';
 import 'package:bookeasy/api/api_exception.dart';
 import 'package:bookeasy/api/business_api.dart';
 import 'package:bookeasy/api/session_client.dart';
@@ -29,19 +30,17 @@ void main() {
     practice = backend.businessOf(email)..setUp();
     unauthorized = 0;
     owner = OwnerControllers(
-      BusinessApi(
-        SessionClient(
-          backend.client,
-          token: FakeBackend.tokenFor(email),
-          onUnauthorized: () => unauthorized++,
-        ),
+      SessionClient(
+        backend.client,
+        token: FakeBackend.tokenFor(email),
+        onError: (error) => unauthorized += error.endsSession ? 1 : 0,
       ),
     );
   });
 
   bool isPost(http.Request request) => request.method == 'POST';
   Matcher unconfirmed({required bool checked}) => throwsA(
-    isA<UnconfirmedCreateException>().having(
+    isA<UnconfirmedException>().having(
       (error) => error.checked,
       'checked',
       checked,
@@ -70,6 +69,7 @@ void main() {
     await owner.staff.remove(member.id);
     await owner.services.remove(service.id);
 
+    backend.forgetRechecks();
     final staffPath = '/business/staff/${member.id}';
     expect(backend.log, [
       'GET /business/services',
@@ -159,6 +159,62 @@ void main() {
       );
     });
 
+    test('asks nothing more when the server cannot be reached', () async {
+      await owner.business.load();
+      await owner.services.load();
+      final id = practice.addService('Cleaning', cents: 4999);
+      final hours = owner.workingHoursOf(practice.addStaff('Dr. Sara'));
+      await hours.load();
+      final changes = <String, Future<Object?> Function()>{
+        'create': () => owner.services.create(cleaning),
+        'update': () => owner.services.update(id, cleaning),
+        'remove': () => owner.services.remove(id),
+        'hours': () => hours.save(const []),
+        'practice': () => owner.business.update((
+          name: 'A',
+          address: 'B',
+          timezone: 'Asia/Karachi',
+          currency: 'PKR',
+        )),
+      };
+      for (final MapEntry(key: name, value: change) in changes.entries) {
+        backend.offline = false;
+        await owner.business.refresh();
+        await owner.services.refresh();
+        expect(owner.business.mayBeOutdated, isFalse);
+        backend
+          ..offline = true
+          ..requests.clear();
+        await expectLater(
+          change(),
+          throwsA(
+            isA<ApiException>().having((e) => e.isUncertain, 'unclear', true),
+          ),
+        );
+        await pumpEventQueue();
+        expect(backend.requests, hasLength(1), reason: name);
+        expect(owner.business.mayBeOutdated, isTrue, reason: name);
+      }
+    });
+
+    test('setting up asks nothing more either', () async {
+      practice.details = null;
+      await owner.business.load();
+      backend
+        ..offline = true
+        ..requests.clear();
+      await expectLater(
+        owner.business.create((
+          name: 'A',
+          address: 'B',
+          timezone: 'Asia/Karachi',
+          currency: 'PKR',
+        )),
+        throwsA(isA<ApiException>()),
+      );
+      expect(backend.requests, hasLength(1));
+    });
+
     test('says so when the list cannot be checked', () async {
       await owner.services.load();
       backend.offline = true;
@@ -194,6 +250,7 @@ void main() {
       final id = practice.addService('Cleaning', cents: 4999);
       final service = await owner.services.create(cleaning, attempt: attempt);
       expect(service.id, id);
+      backend.forgetRechecks();
       expect(backend.log, ['GET /business/services']);
     });
 
@@ -202,6 +259,7 @@ void main() {
       final id = practice.addService('Cleaning', cents: 4999);
       final service = await owner.services.create(changed, attempt: attempt);
       expect(service.id, id);
+      backend.forgetRechecks();
       expect(backend.log, [
         'GET /business/services',
         'PUT /business/services/$id',
@@ -226,6 +284,7 @@ void main() {
     test('sends it again only when it is still missing', () async {
       await firstTry();
       await owner.services.create(cleaning, attempt: attempt);
+      backend.forgetRechecks();
       expect(backend.log, [
         'GET /business/services',
         'POST /business/services',
@@ -332,7 +391,7 @@ void main() {
     backend.forced = FakeBackend.error(400, 'INVALID_INPUT');
     await expectLater(
       owner.services.create(cleaning),
-      throwsA(isNot(isA<UnconfirmedCreateException>())),
+      throwsA(isNot(isA<UnconfirmedException>())),
     );
     expect(backend.requests, hasLength(2));
   });
@@ -400,7 +459,7 @@ void main() {
   });
 
   test('every 401 is reported', () async {
-    backend.forced = FakeBackend.error(401, 'UNAUTHORIZED');
+    backend.forced = FakeBackend.error(401, 'SESSION_EXPIRED');
     await owner.services.load();
     expect(unauthorized, 1);
   });
@@ -414,12 +473,29 @@ void main() {
     await auth.logIn(email: email, password: 'password1');
     final current = auth.state;
 
-    await auth.expireSession(old);
+    const expired = ApiException(
+      ApiErrorKind.rejected,
+      status: 401,
+      code: ApiErrorCode.sessionExpired,
+    );
+    await auth.onSessionError(old, expired);
     expect(auth.state, same(current));
     expect(store.token, isNotNull);
 
-    await auth.expireSession(current as AuthSignedIn);
-    expect((auth.state as AuthSignedOut).message, contains('expired'));
+    await auth.onSessionError(current as AuthSignedIn, expired);
+    expect((auth.state as AuthSignedOut).reason, same(expired));
     expect(store.token, isNull);
+  });
+
+  test('nothing is checked again after logging out', () async {
+    await owner.business.load();
+    await owner.services.load();
+    final hold = backend.hold = Completer<void>();
+    final created = owner.services.create(cleaning);
+    owner.dispose();
+    hold.complete();
+    await created;
+    await pumpEventQueue();
+    expect(backend.log.last, 'POST /business/services');
   });
 }

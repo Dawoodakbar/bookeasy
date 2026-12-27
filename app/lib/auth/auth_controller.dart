@@ -2,10 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../api/api_error_code.dart';
 import '../api/api_exception.dart';
 import '../api/auth_api.dart';
+import '../logic/unexpected_errors.dart';
 import '../models/user.dart';
-import '../error_messages.dart';
 import 'token_store.dart';
 
 sealed class AuthState {
@@ -19,18 +20,18 @@ class AuthRestoring extends AuthState {
 
 /// The saved login could not be checked. Nothing was erased.
 class AuthRestoreFailed extends AuthState {
-  const AuthRestoreFailed(this.message, {this.storageFailed = false});
-  final String message;
+  const AuthRestoreFailed(this.error);
 
-  /// True when this device could not read the token at all.
-  final bool storageFailed;
+  /// Null when this device could not read the token at all.
+  final ApiException? error;
+  bool get storageFailed => error == null;
 }
 
 class AuthSignedOut extends AuthState {
-  const AuthSignedOut({this.message});
+  const AuthSignedOut({this.reason});
 
   /// Why the user was signed out, when it was not their choice.
-  final String? message;
+  final ApiException? reason;
 }
 
 class AuthSignedIn extends AuthState {
@@ -69,7 +70,8 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Checks the saved token with the server. Only a 401 erases it.
+  /// Checks the saved token with the server. Only an answer that
+  /// the token no longer works erases it.
   Future<void> restore() async {
     if (_loggingOut) return;
     final operation = ++_operation;
@@ -82,22 +84,24 @@ class AuthController extends ChangeNotifier {
     final String? token;
     try {
       token = await _inOrder(_tokenStore.read);
-    } catch (_) {
+    } catch (error, stack) {
       // Plugins can throw Errors as well as Exceptions, notably on web.
-      return const AuthRestoreFailed(storageReadMessage, storageFailed: true);
+      logUnexpected(error, stack, during: 'while reading the saved login');
+      return const AuthRestoreFailed(null);
     }
     if (token == null) return const AuthSignedOut();
 
     try {
       return AuthSignedIn(await _api.me(token), token: token);
     } on ApiException catch (error) {
-      if (!error.isUnauthorized) {
-        return AuthRestoreFailed(restoreErrorMessage(error));
-      }
+      if (!error.endsSession) return AuthRestoreFailed(error);
       // A newer log in may have saved a new token; leave that one alone.
       final deleted = await _tryDelete(when: () => operation == _operation);
       if (!deleted) _cleanUpLater();
-      return const AuthSignedOut();
+      return AuthSignedOut(reason: error);
+    } catch (error, stack) {
+      logUnexpected(error, stack, during: 'while checking the saved login');
+      return const AuthRestoreFailed(ApiException(ApiErrorKind.app));
     }
   }
 
@@ -126,7 +130,8 @@ class AuthController extends ChangeNotifier {
         await _tokenStore.write(result.token);
         _hasOldToken = false;
       });
-    } catch (_) {
+    } catch (error, stack) {
+      logUnexpected(error, stack, during: 'while saving the login');
       // The account is fine, so let the user in and tell them. A token from an
       // earlier login must not stay behind, or that login would come back.
       saved = false;
@@ -151,14 +156,45 @@ class AuthController extends ChangeNotifier {
     return _signOut(force: storageAlreadyFailed);
   }
 
-  /// Signs out after the server refused the token of [session]. Does nothing
-  /// when a newer session has started, so a late answer cannot end that one.
-  Future<void> expireSession(AuthSignedIn session) async {
-    if (_loggingOut || !identical(_state, session)) return;
-    await _signOut(force: true, message: sessionExpiredMessage);
+  /// Handles the errors that are about [session] itself. Does nothing when a
+  /// newer session has started, so a late answer cannot end or change that one.
+  Future<void> onSessionError(AuthSignedIn session, ApiException error) async {
+    if (!_isCurrent(session)) return;
+    if (error.endsSession) {
+      await _signOut(force: true, reason: error);
+    } else if (error.code == ApiErrorCode.ownersOnly) {
+      await _reloadUser(session);
+    }
   }
 
-  Future<bool> _signOut({required bool force, String? message}) async {
+  bool _isCurrent(AuthSignedIn session) =>
+      !_loggingOut && identical(_state, session);
+
+  bool _reloadingUser = false;
+
+  /// The account has another role than the app thinks, so ask which one. A new
+  /// state then opens the right area.
+  Future<void> _reloadUser(AuthSignedIn session) async {
+    if (_reloadingUser) return;
+    _reloadingUser = true;
+    try {
+      final user = await _api.me(session.token);
+      if (!_isCurrent(session) || user.role == session.user.role) return;
+      _setState(
+        AuthSignedIn(
+          user,
+          token: session.token,
+          savedOnDevice: session.savedOnDevice,
+        ),
+      );
+    } on ApiException catch (error) {
+      if (error.endsSession) await onSessionError(session, error);
+    } finally {
+      _reloadingUser = false;
+    }
+  }
+
+  Future<bool> _signOut({required bool force, ApiException? reason}) async {
     _operation++;
     _loggingOut = true;
     notifyListeners();
@@ -167,7 +203,7 @@ class AuthController extends ChangeNotifier {
     if (!deleted && force) _cleanUpLater();
     _loggingOut = false;
     final signedOut = deleted || force;
-    _setState(signedOut ? AuthSignedOut(message: message) : _state);
+    _setState(signedOut ? AuthSignedOut(reason: reason) : _state);
     return signedOut;
   }
 
@@ -189,7 +225,8 @@ class AuthController extends ChangeNotifier {
       await _tokenStore.delete();
       _hasOldToken = false;
       return true;
-    } catch (_) {
+    } catch (error, stack) {
+      logUnexpected(error, stack, during: 'while erasing the saved login');
       return false;
     }
   });

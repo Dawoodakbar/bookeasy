@@ -99,11 +99,13 @@ class _Brand extends StatelessWidget {
       children: [
         Icon(Icons.event_available, size: 32, color: color),
         const SizedBox(width: 12),
-        Text(
-          'BookEasy',
-          style: theme.textTheme.titleLarge?.copyWith(
-            color: color,
-            fontWeight: FontWeight.w700,
+        Flexible(
+          child: Text(
+            'BookEasy',
+            style: theme.textTheme.titleLarge?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
       ],

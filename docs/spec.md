@@ -20,7 +20,7 @@ For dentists only, with one business per owner.
 ## Free slots
 1. Take the staff member's working hours for that day, in the business's timezone.
 2. Remove time off and appointments that are not cancelled.
-3. Try start times every 15 minutes.
+3. Try start times every 15 minutes, counted from the start of the working period.
 4. Keep starts where the full service fits. Drop starts in the past.
 
 Example: working 9:00 to 12:00, booked 10:00 to 10:30, 60-minute service.
@@ -29,12 +29,24 @@ Free starts: 9:00, 10:30, 10:45, 11:00.
 "Anyone available" merges the slots of all staff who offer the service. The
 backend picks a free staff member when the booking is made.
 
+## Finding a practice
+Customers search by name or address, or type the 6-character code their dentist gave
+them. Only practices that can really be booked are shown. Owners see their code, and
+what is missing if customers cannot find them yet. Slots open 90 days ahead.
+
 ## Rules
 - The database blocks double bookings. The API returns 409, and the app shows
   "That slot was just taken" and refreshes the list.
 - Every booking is also checked against working hours, time off, and whether
   the staff member offers the service.
-- Customers can cancel up to 24 hours before the start.
+- Customers can cancel or reschedule up to 24 hours before the start. They can still
+  book closer than that, and the app warns them first that it cannot be changed.
+- The price and length are saved with each booking. If either changes just before
+  confirming, the customer must see the new one first.
+- A customer can have 10 upcoming appointments at most. They may overlap, so a parent can
+  book for the family.
+- A staff member or service with upcoming appointments cannot be removed. New days off or
+  hours do not cancel existing appointments; the app warns the owner about days off.
 - Reminders go out 24 hours and 2 hours before.
 - Owners can only access their own business's data. Customers can only access
   their own appointments.
@@ -42,9 +54,8 @@ backend picks a free staff member when the booking is made.
 - Walk-ins have no customer account: they need a guest name; phone is optional.
 
 ## Assumptions to confirm
-- Rescheduling follows the same 24-hour limit as cancelling.
 - Owners can cancel or reschedule at any time.
 - How reminders are sent (email, push or SMS) is undecided. Build them last.
 
 ## Later
-Deposits, multiple branches, web booking page, AI booking assistant.
+Share link and QR code (needs a website address, Phase 8), deposits, multiple branches, web booking page, AI booking assistant.

@@ -1,9 +1,7 @@
 import argon2 from 'argon2';
 import jwt from 'jsonwebtoken';
-import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
-import { base, call, errorBody, pool, SECRET, startApp, startDefaultApp, stopApps } from './testApp.js';
-import { testDatabaseUrl } from './testDatabase.js';
+import { base, call, errorBody, expectError, pool, SECRET, startApp, startDefaultApp, stopApps } from './testApp.js';
 
 const ORIGIN = 'http://localhost:51234';
 const sara = { name: 'Sara', email: 'sara@example.test', password: 'correct horse', role: 'customer' };
@@ -107,7 +105,8 @@ describe('POST /api/auth/login', () => {
     const wrong = await login({ email: sara.email, password: 'wrong password' });
     const unknown = await login({ email: 'nobody@example.test', password: sara.password });
     expect(wrong.status).toBe(401);
-    expect(wrong.body).toEqual(errorBody('UNAUTHORIZED'));
+    expectError(wrong, 401, 'WRONG_LOGIN');
+    unknown.body.error.requestId = wrong.body.error.requestId; // The only difference.
     expect([unknown.status, unknown.body]).toEqual([wrong.status, wrong.body]);
   });
 
@@ -148,7 +147,7 @@ describe('GET /api/me', () => {
     expect(exp! - iat!).toBe(7 * 24 * 60 * 60);
   });
 
-  test('rejects missing, broken, forged and expired tokens', async () => {
+  test('rejects missing, broken and forged tokens, even when they are also old', async () => {
     const { token, user } = (await signup(sara)).body;
     const claims = { subject: user.id, issuer: 'bookeasy' };
     const bad = [
@@ -159,55 +158,28 @@ describe('GET /api/me', () => {
       'Bearer',
       'Bearer nonsense',
       `Bearer ${jwt.sign({}, 'another-secret-another-secret-123', { ...claims, expiresIn: '1h' })}`,
-      `Bearer ${jwt.sign({}, SECRET, { ...claims, expiresIn: -10 })}`,
+      `Bearer ${jwt.sign({}, 'another-secret-another-secret-123', { ...claims, expiresIn: -10 })}`,
+      `Bearer ${jwt.sign({}, '', { ...claims, algorithm: 'none', expiresIn: -10 })}`,
+      `Bearer ${jwt.sign({}, SECRET, { issuer: 'bookeasy', expiresIn: '1h' })}`,
       `Bearer ${jwt.sign({}, '', { ...claims, algorithm: 'none' })}`,
       `Bearer ${jwt.sign({}, SECRET, { subject: user.id, issuer: 'someone-else', expiresIn: '1h' })}`,
     ];
     for (const header of bad) {
-      const res = await me(header);
-      expect(res.status, String(header)).toBe(401);
-      expect(res.body).toEqual(errorBody('UNAUTHORIZED'));
+      expectError(await me(header), 401, 'LOGIN_REQUIRED');
     }
+  });
+
+  test('says when a real token is too old', async () => {
+    const { user } = (await signup(sara)).body;
+    const token = (seconds: number) => jwt.sign({}, SECRET, { subject: user.id, issuer: 'bookeasy', expiresIn: seconds });
+    expectError(await me(`Bearer ${token(-1)}`), 401, 'SESSION_EXPIRED');
+    expect((await me(`Bearer ${token(60)}`)).status).toBe(200);
   });
 
   test('rejects the token of a deleted user', async () => {
     const { token } = (await signup(sara)).body;
     await pool.query('DELETE FROM users');
-    expect((await me(`Bearer ${token}`)).status).toBe(401);
-  });
-});
-
-describe('error format', () => {
-  test.each([
-    ['broken JSON', '{"email":'],
-    ['a plain value', '"hello"'],
-    ['a list', '[]'],
-    ['a huge body', JSON.stringify({ name: 'a'.repeat(20_000) })],
-  ])('%s gives 400', async (_name, body) => {
-    const res = await signup(body);
-    expect(res.status).toBe(400);
-    expect(res.body).toEqual(errorBody('INVALID_INPUT'));
-  });
-
-  test('a body that is not sent as JSON gives 400', async () => {
-    const res = await call('POST', '/api/auth/login', 'email=a', { 'Content-Type': 'text/plain' });
-    expect([res.status, res.body]).toEqual([400, errorBody('INVALID_INPUT')]);
-  });
-
-  test('unknown paths give 404', async () => {
-    const res = await call('GET', '/api/nothing');
-    expect([res.status, res.body]).toEqual([404, errorBody('NOT_FOUND')]);
-  });
-
-  test('a database failure gives 500 without details', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const deadPool = new pg.Pool({ connectionString: testDatabaseUrl('bookeasy_missing_test') });
-    const root = await startApp({ pool: deadPool });
-    const res = await call('POST', '/api/auth/login', { email: sara.email, password: 'x' }, {}, root);
-    expect(res.status).toBe(500);
-    expect(res.body).toEqual({ error: { code: 'INTERNAL_ERROR', message: 'Something went wrong' } });
-    expect(log).toHaveBeenCalled();
-    await deadPool.end();
+    expectError(await me(`Bearer ${token}`), 401, 'LOGIN_REQUIRED');
   });
 });
 

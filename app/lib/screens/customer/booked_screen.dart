@@ -1,0 +1,65 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../booking/customer_data.dart';
+import '../../models/appointment.dart';
+import '../../widgets/page_widgets.dart';
+import 'appointments_screen.dart';
+import 'cannot_change_card.dart';
+import 'labels.dart';
+
+/// The answer to booking. Back goes to the customer home.
+class BookedScreen extends StatelessWidget {
+  const BookedScreen({
+    super.key,
+    required this.customer,
+    required this.appointment,
+  });
+
+  final CustomerData customer;
+
+  /// As it is now: after a lost answer it may have been changed since.
+  final Appointment appointment;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = statusLabel(appointment, customer.now());
+    return Scaffold(
+      appBar: AppBar(title: Text(status)),
+      body: PageBody(
+        children: [
+          if (appointment.status == AppointmentStatus.booked) ...[
+            HintCard(
+              announce: true,
+              icon: Icons.check_circle_outline,
+              title: 'Your appointment is booked',
+              message:
+                  '${whenLabel(context, appointment)}, '
+                  '${cityTime(appointment.practice.timezone)}',
+            ),
+            const SizedBox(height: 16),
+          ],
+          if (!appointment.canChange) ...[
+            CannotChangeCard(appointment, now: customer.now()),
+            const SizedBox(height: 16),
+          ],
+          DetailsList(appointmentDetails(context, appointment)),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: () => Navigator.pushReplacement(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => AppointmentsScreen(customer: customer),
+              ),
+            ),
+            child: const Text('My appointments'),
+          ),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Done'),
+          ),
+        ],
+      ),
+    );
+  }
+}
