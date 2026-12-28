@@ -69,6 +69,8 @@ async function findWhatIsMissing(db: Database, practiceId: string, serviceId: st
 type SlotOffer = Pick<Offer, 'timezone' | 'durationMin' | 'staffIds'> & {
   /** An appointment that is being moved, so its own time counts as free. */
   movingId?: string;
+  /** Also gives times that began less than this long ago, for somebody at the desk. */
+  graceMs?: number;
 };
 
 /** The answer of both slots paths. Booking and moving use it too, so they always agree. */
@@ -79,7 +81,8 @@ export async function listOpenSlots(db: Database, offer: SlotOffer, time: Date, 
   const dates = Array.from({ length: days }, (_, i) => addDays(first, i));
 
   const open = dates.filter((date) => date >= today && date <= lastDate);
-  const slots = await findFreeSlots(db, { ...offer, dates: open, after: time });
+  const after = new Date(time.getTime() - (offer.graceMs ?? 0));
+  const slots = await findFreeSlots(db, { ...offer, dates: open, after });
   return { today, lastDate, days: dates.map((date) => ({ date, slots: slots.get(date) ?? ([] as Slot[]) })) };
 }
 
@@ -88,9 +91,9 @@ export async function listOpenSlots(db: Database, offer: SlotOffer, time: Date, 
  * fewest appointments that day. Throws SLOT_TAKEN when nobody is. Only call inside lockBusiness.
  */
 export async function pickStaff(db: Database, offer: SlotOffer, startsAt: Date, time: Date, keep?: string): Promise<string> {
-  // Years that PostgreSQL cannot read never get that far. The exact last day is checked below.
+  // Years that PostgreSQL cannot read never get that far. The exact limits are checked below.
   const daysAhead = (startsAt.getTime() - time.getTime()) / DAY_MS;
-  if (daysAhead <= 0 || daysAhead > BOOKING_WINDOW_DAYS + 2) throw new ApiError('SLOT_TAKEN');
+  if (daysAhead < -1 || daysAhead > BOOKING_WINDOW_DAYS + 2) throw new ApiError('SLOT_TAKEN');
 
   const date = await dateIn(db, offer.timezone, startsAt);
   const { days } = await listOpenSlots(db, offer, time, 1, date);

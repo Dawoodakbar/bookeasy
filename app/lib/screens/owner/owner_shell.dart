@@ -5,11 +5,13 @@ import '../../business/business_controllers.dart';
 import '../../models/business.dart';
 import '../../widgets/auth_layout.dart';
 import '../../widgets/log_out_button.dart';
+import 'calendar_section.dart';
 import 'practice_section.dart';
 import 'services_section.dart';
 import 'staff_section.dart';
 
 enum OwnerSection {
+  calendar('Calendar', Icons.calendar_month_outlined),
   services('Services', Icons.medical_services_outlined),
   staff('Staff', Icons.people_outline),
   practice('Practice', Icons.storefront_outlined);
@@ -37,7 +39,10 @@ class OwnerShell extends StatefulWidget {
 }
 
 class _OwnerShellState extends State<OwnerShell> {
-  OwnerSection _section = OwnerSection.services;
+  /// Setting up comes first, because without it there is nothing to see.
+  late OwnerSection _section = widget.business.bookable
+      ? OwnerSection.calendar
+      : OwnerSection.services;
 
   @override
   void initState() {
@@ -56,6 +61,8 @@ class _OwnerShellState extends State<OwnerShell> {
     if (!mounted) return;
     final OwnerControllers(:services, :staff, :business) = widget.controllers;
     switch (section) {
+      case OwnerSection.calendar:
+        break; // It loads by itself whenever it opens.
       case OwnerSection.services:
         services.refresh();
       case OwnerSection.staff:
@@ -74,6 +81,11 @@ class _OwnerShellState extends State<OwnerShell> {
     final OwnerShell(:auth, :controllers, :business) = widget;
 
     final body = switch (_section) {
+      OwnerSection.calendar => CalendarSection(
+        controllers: controllers,
+        business: business,
+        openPractice: () => _open(OwnerSection.practice),
+      ),
       OwnerSection.services => ServicesSection(
         controllers: controllers,
         business: business,

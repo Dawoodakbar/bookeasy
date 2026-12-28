@@ -3,7 +3,7 @@
 Appointment booking for dentists. One Flutter app for customers and practice owners,
 with a Node.js and PostgreSQL backend.
 
-**Working so far:** accounts, setting up a practice, finding a dentist, and booking, rescheduling and cancelling. See [the plan](docs/phases.md).
+**Working so far:** accounts, setting up a practice, finding a dentist, booking, rescheduling and cancelling, and the owner's calendar with walk-in bookings. See [the plan](docs/phases.md).
 
 ## Run it
 

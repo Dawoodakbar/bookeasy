@@ -21,7 +21,8 @@ enum AppointmentStatus {
 class Named {
   const Named({required this.id, required this.name});
 
-  factory Named._fromJson(Map<String, dynamic> json) => switch (json) {
+  /// Throws a [FormatException] when the data does not match docs/api.md.
+  factory Named.fromJson(Map<String, dynamic> json) => switch (json) {
     {'id': final String id, 'name': final String name} => Named(
       id: id,
       name: name,
@@ -63,9 +64,9 @@ class AppointmentPractice extends Named {
   final String timezone;
 }
 
-/// One appointment of the customer.
-class Appointment {
-  const Appointment({
+/// What customers and owners both see of an appointment.
+abstract class BookedTime {
+  const BookedTime({
     required this.id,
     required this.status,
     required this.startsAt,
@@ -75,13 +76,51 @@ class Appointment {
     required this.durationMin,
     required this.priceCents,
     required this.currency,
+    required this.service,
+    required this.staff,
+  });
+
+  final String id;
+  final AppointmentStatus status;
+
+  /// The exact moments, in UTC. Only for comparing, and never shown.
+  final DateTime startsAt;
+  final DateTime endsAt;
+
+  /// The day, and the minutes after midnight, on the practice's clock.
+  final PlainDate date;
+  final int startTime;
+
+  /// The length and price as they were when it was booked.
+  final int durationMin;
+  final int priceCents;
+  final String currency;
+
+  final Named service;
+  final Named staff;
+
+  String get timezone;
+}
+
+/// One appointment of the customer.
+class Appointment extends BookedTime {
+  const Appointment({
+    required super.id,
+    required super.status,
+    required super.startsAt,
+    required super.endsAt,
+    required super.date,
+    required super.startTime,
+    required super.durationMin,
+    required super.priceCents,
+    required super.currency,
+    required super.service,
+    required super.staff,
     required this.changeUntil,
     required this.changeUntilDate,
     required this.changeUntilTime,
     required this.canChange,
     required this.practice,
-    required this.service,
-    required this.staff,
   });
 
   /// Throws a [FormatException] when the data does not match docs/api.md.
@@ -124,37 +163,23 @@ class Appointment {
         changeUntilTime: parseLocalTime(changeUntilTime),
         canChange: canChange,
         practice: AppointmentPractice._fromJson(practice),
-        service: Named._fromJson(service),
-        staff: Named._fromJson(staff),
+        service: Named.fromJson(service),
+        staff: Named.fromJson(staff),
       ),
     _ => throw const FormatException('Invalid appointment'),
   };
 
-  final String id;
-  final AppointmentStatus status;
-
-  /// The exact moments, in UTC. Only for comparing, and never shown.
-  final DateTime startsAt;
-  final DateTime endsAt;
+  /// Until when the customer can change it: the exact moment, which is never
+  /// shown, and the same on the practice's clock.
   final DateTime changeUntil;
-
-  /// The day, and the minutes after midnight, on the practice's clock.
-  final PlainDate date;
-  final int startTime;
-
-  /// [changeUntil] on the practice's clock, in the same way.
   final PlainDate changeUntilDate;
   final int changeUntilTime;
-
-  /// The length and price as they were when it was booked.
-  final int durationMin;
-  final int priceCents;
-  final String currency;
 
   /// Whether the customer can still move or cancel it.
   final bool canChange;
 
   final AppointmentPractice practice;
-  final Named service;
-  final Named staff;
+
+  @override
+  String get timezone => practice.timezone;
 }

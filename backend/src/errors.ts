@@ -24,6 +24,7 @@ export const ERRORS = {
   SLOT_TAKEN: { status: 409, message: 'That slot was just taken' },
   SERVICE_CHANGED: { status: 409, message: 'The price or length of this service has just changed' },
   TOO_LATE: { status: 409, message: 'It is too late to change this appointment' },
+  TOO_EARLY: { status: 409, message: 'This appointment has not started yet' },
   APPOINTMENT_CLOSED: { status: 409, message: 'This appointment is already cancelled or over' },
   BODY_TOO_LARGE: { status: 413, message: 'The request is too large' },
   RATE_LIMITED: { status: 429, message: 'Too many tries. Please wait and try again' },

@@ -42,6 +42,11 @@ export const nameText = z
   .max(100, 'Name must be at most 100 characters')
   .regex(/^\P{Cc}*$/u, 'Name contains characters that are not allowed');
 
+export const currency = z.enum(
+  ['PKR', 'USD', 'EUR', 'GBP', 'INR', 'AED', 'SAR', 'CAD', 'AUD'],
+  'Currency is not supported',
+);
+
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /** An ID inside a request body or query: a malformed one is invalid input. */

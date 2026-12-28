@@ -118,6 +118,10 @@ describe('the table in docs/api.md', () => {
       return book(patient, practice, free[0]!, { priceCents: 1 });
     },
     TOO_LATE: async () => cancel(await startApp({ now: () => new Date(Date.now() + 14 * 24 * 60 * 60 * 1000) })),
+    TOO_EARLY: async () => {
+      const { practice, appointment } = await newBooking();
+      return practice.owner('PUT', `/business/appointments/${appointment.id}/status`, { status: 'completed' });
+    },
     APPOINTMENT_CLOSED: () => cancel(undefined, 'completed'),
     BODY_TOO_LARGE: () => signup({ name: 'a'.repeat(17_000) }),
     RATE_LIMITED: async () => {

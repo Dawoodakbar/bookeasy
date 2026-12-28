@@ -21,6 +21,7 @@ enum ApiErrorCode {
   slotTaken('SLOT_TAKEN'),
   serviceChanged('SERVICE_CHANGED'),
   tooLate('TOO_LATE'),
+  tooEarly('TOO_EARLY'),
   appointmentClosed('APPOINTMENT_CLOSED'),
   bodyTooLarge('BODY_TOO_LARGE'),
   rateLimited('RATE_LIMITED'),

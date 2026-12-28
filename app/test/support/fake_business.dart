@@ -4,6 +4,7 @@ import 'package:bookeasy/models/plain_date.dart';
 import 'package:http/http.dart' as http;
 
 import 'fake_backend.dart';
+import 'fake_calendar.dart';
 
 typedef Json = Map<String, Object?>;
 
@@ -247,6 +248,12 @@ class FakeBusiness {
       return FakeBackend.error(404, 'BUSINESS_NOT_SET_UP');
     }
 
+    if (path case ['business', 'appointments' || 'slots', ...]) {
+      return FakeCalendar(this).handle(method, path.skip(1).toList(), {
+        ...body,
+        ...request.url.queryParameters,
+      });
+    }
     switch ((method, path)) {
       case ('GET', ['business']):
         return FakeBackend.json(200, {'business': _business});

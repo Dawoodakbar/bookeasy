@@ -100,7 +100,7 @@ class FakeAppointments {
           return _answer(business, appointment);
         }
         if (refused != null) return refused;
-        final place = _place(
+        final free = place(
           business,
           '${body['startsAt']}',
           staffId,
@@ -108,8 +108,8 @@ class FakeAppointments {
           prefers: current,
           except: '${appointment['id']}',
         );
-        if (place == null) return _error(409, 'SLOT_TAKEN');
-        appointment.addAll(place);
+        if (free == null) return _error(409, 'SLOT_TAKEN');
+        appointment.addAll(free);
         return _answer(business, appointment);
     }
     return _error(404, 'PATH_NOT_FOUND');
@@ -168,14 +168,14 @@ class FakeAppointments {
       return _error(409, 'LIMIT_REACHED');
     }
     final minutes = service['durationMin']! as int;
-    final place = _place(business, '${body['startsAt']}', staffId, minutes);
-    if (place == null) return _error(409, 'SLOT_TAKEN');
+    final free = place(business, '${body['startsAt']}', staffId, minutes);
+    if (free == null) return _error(409, 'SLOT_TAKEN');
     final appointment = <String, Object?>{
       'id': 'appointment-${business.appointments.length + 1}',
       'requestId': body['requestId'],
       'customer': customer,
       'status': 'booked',
-      ...place,
+      ...free,
       'durationMin': minutes,
       'priceCents': service['priceCents'],
       'currency': business.details!['currency'],
@@ -186,7 +186,7 @@ class FakeAppointments {
   }
 
   /// The time and staff member, or null when that is not free.
-  static Json? _place(
+  static Json? place(
     FakeBusiness business,
     String startsAt,
     String? staffId,

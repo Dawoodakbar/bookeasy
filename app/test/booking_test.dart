@@ -1048,7 +1048,7 @@ void main() {
           : null;
       practice.hours.remove(ids.sara);
       await move(tester);
-      expect(find.textContaining('Your old time is still'), findsOneWidget);
+      expect(find.textContaining('The old time is still'), findsOneWidget);
       await tapText(tester, 'Choose another time');
       expect(find.text('Dr. Sara is not available any more'), findsOneWidget);
     });
@@ -1099,6 +1099,7 @@ void main() {
       addAppointment();
       backend.addUser(email: owner, role: 'owner');
       await start(tester, email: owner);
+      await tapText(tester, 'Services');
       await tapOn(tester, find.byTooltip('Remove Cleaning'));
       await tapText(tester, 'Remove');
       expect(find.text(serviceHasAppointments('Cleaning')), findsOneWidget);

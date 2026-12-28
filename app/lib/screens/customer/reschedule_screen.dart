@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../api/api_error_code.dart';
 import '../../api/api_exception.dart';
+import '../../api/appointments_api.dart';
 import '../../booking/appointment_controllers.dart';
 import '../../booking/customer_data.dart';
 import '../../browse/slots_controller.dart';
@@ -16,25 +17,30 @@ import 'times_screen.dart';
 typedef BackToAppointment = void Function({bool isMoved});
 
 /// The times an appointment can move to, first with the same staff member.
-class RescheduleScreen extends StatefulWidget {
+class RescheduleScreen<A extends BookedTime> extends StatefulWidget {
   const RescheduleScreen({
     super.key,
     required this.customer,
+    required this.api,
     required this.controller,
     required this.appointment,
     required this.backToAppointment,
   });
 
-  final CustomerData customer;
-  final AppointmentController controller;
-  final Appointment appointment;
+  /// Null for the owner.
+  final CustomerData? customer;
+  final AppointmentChanges<A> api;
+  final AppointmentController<A> controller;
+  final A appointment;
   final BackToAppointment backToAppointment;
 
   @override
-  State<RescheduleScreen> createState() => _RescheduleScreenState();
+  State<RescheduleScreen<A>> createState() => _RescheduleScreenState<A>();
 }
 
-class _RescheduleScreenState extends State<RescheduleScreen> {
+class _RescheduleScreenState<A extends BookedTime>
+    extends State<RescheduleScreen<A>> {
+  bool get _byOwner => widget.customer == null;
   bool _anyone = false;
 
   Named get _staff => widget.appointment.staff;
@@ -46,7 +52,7 @@ class _RescheduleScreenState extends State<RescheduleScreen> {
     // Another person means other times, so everything starts again.
     key: ValueKey(_anyone),
     create: () => MoveSlotsController(
-      widget.customer.appointmentsApi,
+      widget.api,
       widget.appointment.id,
       _anyone ? null : _staff,
     ),
@@ -67,7 +73,7 @@ class _RescheduleScreenState extends State<RescheduleScreen> {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(
-        'Your time now: ${whenLabel(context, details.appointment)}, with '
+        '${_byOwner ? 'The' : 'Your'} time now: ${whenLabel(context, details.appointment)}, with '
         '${details.appointment.staff.name}. It stays booked until you confirm '
         'a new one.',
       ),
@@ -90,7 +96,7 @@ class _RescheduleScreenState extends State<RescheduleScreen> {
           icon: Icons.event_busy,
           title: '${_staff.name} is not available any more',
           message:
-              'Your appointment stays booked. You can look for a time with '
+              '${_byOwner ? 'The' : 'Your'} appointment stays booked. You can look for a time with '
               'someone else.',
           actionLabel: 'Show times with anyone',
           onAction: _switch,
@@ -98,7 +104,7 @@ class _RescheduleScreenState extends State<RescheduleScreen> {
       : HintCard(
           icon: Icons.event_busy,
           title: 'It cannot be moved',
-          message: moveError(error).message,
+          message: moveError(error, byOwner: _byOwner).message,
           actionLabel: NextStep.appointment.label,
           onAction: widget.backToAppointment,
         );
@@ -117,9 +123,10 @@ class MoveScreen extends StatelessWidget {
     required this.backToAppointment,
   });
 
-  final CustomerData customer;
+  /// Null for the owner.
+  final CustomerData? customer;
   final AppointmentController controller;
-  final Appointment appointment;
+  final BookedTime appointment;
 
   /// Null for anyone.
   final Named? staff;
@@ -137,7 +144,7 @@ class MoveScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final city = cityTime(appointment.practice.timezone);
+    final city = cityTime(appointment.timezone);
     if (shown.slot.startsAt == appointment.startsAt) {
       return Scaffold(
         appBar: AppBar(title: const Text('Check and move')),
@@ -145,7 +152,9 @@ class MoveScreen extends StatelessWidget {
           children: [
             HintCard(
               icon: Icons.info_outline,
-              title: 'This is your time now',
+              title: customer == null
+                  ? 'This is the time now'
+                  : 'This is your time now',
               message: '${whenLabel(context, appointment)}, $city',
               actionLabel: NextStep.times.label,
               onAction: () => Navigator.pop(context),
@@ -162,7 +171,7 @@ class MoveScreen extends StatelessWidget {
       busyLabel: 'Moving...',
       send: () =>
           controller.move(staffId: staff?.id, startsAt: shown.slot.startsAt),
-      describe: moveError,
+      describe: (error) => moveError(error, byOwner: customer == null),
       onDone: () => backToAppointment(isMoved: true),
       steps: {
         NextStep.times: () => Navigator.pop(context),

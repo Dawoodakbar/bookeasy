@@ -39,6 +39,9 @@ class PlainDate implements Comparable<PlainDate> {
 
   bool isBefore(PlainDate other) => compareTo(other) < 0;
 
+  /// The first day of the week this date is in.
+  PlainDate get monday => addDays(DateTime.monday - _utc.weekday);
+
   /// Such as `Mon 4 Jan 2027`.
   String get label => '$weekdayLabel $dayAndMonth $year';
 

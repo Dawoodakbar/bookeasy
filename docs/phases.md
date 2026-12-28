@@ -9,8 +9,8 @@ API, build with both agents, review, fix, test together, update the build log.
 | 2. Business setup | set up a practice as an owner | Done |
 | 3. Browse and free slots | see services and free times as a customer | Done |
 | 4. Booking | book, reschedule, cancel | Done |
-| 5. Owner calendar | see the day and week, add walk-ins | Next |
-| 6. Stats | see bookings, no-shows, busiest hours | |
+| 5. Owner calendar | see the day and week, add walk-ins | Done |
+| 6. Stats | see bookings, no-shows, busiest hours | Next |
 | 7. Reminders | get a message before the appointment | |
 | 8. Ready for real users | use it safely on phones and online | |
 
@@ -35,12 +35,15 @@ API, build with both agents, review, fix, test together, update the build log.
 ## Phase 5: owner calendar
 - **Owner screens:** today, week, walk-in or phone booking, completed or no-show
 - **Also:** owners can cancel or move any appointment, for example before days off
+- **Done when:** a customer and the owner who take the same time at the same moment give
+  one booking and one "just taken"
 
 ## Phase 6: stats
 - **Owner screen:** bookings, no-shows, busiest hours, for a chosen period
 
 ## Phase 7: reminders
 - **Hard part:** never sending the same reminder twice, and none after cancelling
+- **Also:** tell customers when the owner moves or cancels their appointment
 - **To decide:** email, push or SMS. SMS usually costs money per message
 
 ## Phase 8: ready for real users

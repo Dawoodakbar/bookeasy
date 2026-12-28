@@ -1,7 +1,4 @@
 import { migrate } from '../src/migrations.js';
-import { recreateDatabase, testDatabaseUrl } from './testDatabase.js';
+import { createWorkerDatabases } from './testDatabase.js';
 
-export default async function setup(): Promise<void> {
-  await recreateDatabase('bookeasy_test');
-  await migrate(testDatabaseUrl());
-}
+export default () => createWorkerDatabases((url) => migrate(url));

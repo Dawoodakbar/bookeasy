@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:bookeasy/app.dart';
 import 'package:bookeasy/auth/auth_controller.dart';
+import 'package:bookeasy/screens/owner/owner_shell.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -695,6 +696,8 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await start(tester, size: size, textScale: scale);
       await check();
+      await tapOn(tester, find.byIcon(OwnerSection.services.icon));
+      await check();
       await tapOn(tester, find.text('Add service'));
       await check();
       await back(tester);
@@ -833,6 +836,7 @@ void main() {
     testWidgets('a removed service is noticed at once', (tester) async {
       practice.setUpBookable();
       await start(tester);
+      await openSection(tester, 'Services');
       await tapOn(tester, find.byTooltip('Remove Cleaning'));
       await tapOn(tester, find.text('Remove'));
       // Only the check after the removal has an answer.
@@ -846,6 +850,7 @@ void main() {
     testWidgets('a failed check says so and can be repeated', (tester) async {
       practice.setUpBookable();
       await start(tester);
+      await openSection(tester, 'Services');
       backend.intercept = (request) =>
           request.method == 'GET' && request.url.path == '/api/business'
           ? FakeBackend.error(500, 'INTERNAL_ERROR')
@@ -921,6 +926,7 @@ void main() {
     testWidgets('a running check is never called a failure', (tester) async {
       practice.setUpBookable();
       await start(tester);
+      await openSection(tester, 'Services');
       final first = Completer<void>();
       backend.loseAnswer = (request) {
         if (request.method == 'DELETE') backend.hold = first;

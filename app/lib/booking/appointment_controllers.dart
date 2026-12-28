@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../api/api_exception.dart';
 import '../api/appointments_api.dart';
 import '../logic/load_controller.dart';
@@ -18,23 +20,23 @@ class AppointmentsController extends LoadController<AppointmentList> {
 }
 
 /// One appointment, which can be moved and cancelled.
-class AppointmentController extends LoadController<Appointment> {
+class AppointmentController<A extends BookedTime> extends LoadController<A> {
   AppointmentController(this._api, this._id);
 
-  final AppointmentsApi _api;
+  final AppointmentChanges<A> _api;
   final String _id;
 
   @override
-  Future<Appointment> fetch() => _api.appointment(_id);
+  Future<A> fetch() => _api.appointment(_id);
 
-  Future<void> cancel() => _change(
+  Future<void> cancel() => change(
     () => _api.cancel(_id),
     isDone: (now) => now.status == AppointmentStatus.cancelled,
   );
 
   /// [staffId] is null for anyone.
   Future<void> move({required String? staffId, required DateTime startsAt}) =>
-      _change(
+      change(
         () => _api.move(_id, staffId: staffId, startsAt: startsAt),
         isDone: (now) =>
             now.status == AppointmentStatus.booked &&
@@ -44,9 +46,10 @@ class AppointmentController extends LoadController<Appointment> {
 
   /// After a lost answer, the appointment itself shows whether it worked.
   /// Sending the same change again is always safe.
-  Future<void> _change(
-    Future<Appointment> Function() send, {
-    required bool Function(Appointment now) isDone,
+  @protected
+  Future<void> change(
+    Future<A> Function() send, {
+    required bool Function(A now) isDone,
   }) async {
     try {
       apply(await send());

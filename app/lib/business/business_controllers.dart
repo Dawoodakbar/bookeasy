@@ -1,14 +1,17 @@
 import '../api/api_error_code.dart';
 import '../api/api_exception.dart';
 import '../api/business_api.dart';
+import '../api/calendar_api.dart';
 import '../api/practices_api.dart';
 import '../api/session_client.dart';
+import '../booking/customer_data.dart';
 import '../logic/load_controller.dart';
 import '../models/business.dart';
 import '../models/days_off.dart';
 import '../models/service.dart';
 import '../models/staff_member.dart';
 import '../models/work_period.dart';
+import 'calendar_controllers.dart';
 
 /// Everything the owner area needs for one login. It is thrown away when the
 /// session ends, so nothing carries over to the next user.
@@ -17,13 +20,17 @@ class OwnerControllers {
 
   final SessionClient _client;
 
-  late final BusinessApi _api = BusinessApi(
-    _client.reportingTo((error) {
-      if (error.code == ApiErrorCode.businessNotSetUp) business.markNotSetUp();
-    }),
-  );
+  late final SessionClient _ownerClient = _client.reportingTo((error) {
+    if (error.code == ApiErrorCode.businessNotSetUp) business.markNotSetUp();
+  });
+  late final BusinessApi _api = BusinessApi(_ownerClient);
+  late final calendarApi = CalendarApi(_ownerClient);
+  late final calendar = CalendarController(calendarApi);
 
-  /// For the preview of the page customers see.
+  /// Of bookings for guests.
+  final attempts = BookingAttempts();
+
+  /// For what customers can book, and the preview of their page.
   late final practicesApi = PracticesApi(_client);
 
   late final BusinessController business = BusinessController(_api);
@@ -54,6 +61,7 @@ class OwnerControllers {
     services.dispose();
     staff.dispose();
     timezones.dispose();
+    calendar.dispose();
   }
 }
 

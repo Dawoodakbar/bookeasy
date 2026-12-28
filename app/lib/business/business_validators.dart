@@ -5,6 +5,8 @@ import 'money.dart';
 // Limits from docs/api.md.
 const maxNameLength = 100;
 const maxAddressLength = 200;
+const maxPhoneLength = 30;
+const minPhoneDigits = 5;
 const minDuration = 5;
 const maxDuration = 480;
 const durationStep = 5;
@@ -20,6 +22,18 @@ String? _validateText(String? value, String emptyMessage, int maxLength) {
 
 String? validateItemName(String? value) =>
     _validateText(value, 'Enter a name', maxNameLength);
+
+/// Optional. The server has the same rule.
+String? validatePhone(String? value) {
+  final text = (value ?? '').trim();
+  final isPhone =
+      text.length <= maxPhoneLength &&
+      RegExp(r'^[\d+\-(). /]*$').hasMatch(text) &&
+      text.replaceAll(RegExp(r'\D'), '').length >= minPhoneDigits;
+  return text.isEmpty || isPhone
+      ? null
+      : 'Enter a phone number like 0300 1234567, or leave it empty';
+}
 
 String? validateAddress(String? value) =>
     _validateText(value, 'Enter the address', maxAddressLength);

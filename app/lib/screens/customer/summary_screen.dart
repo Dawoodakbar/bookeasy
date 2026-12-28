@@ -39,9 +39,20 @@ class SummaryScreen extends StatefulWidget {
 class _SummaryScreenState extends State<SummaryScreen> {
   late final _booking = switch (widget.customer) {
     final customer? => BookingController(
-      customer,
       widget.details,
       widget.shown.slot,
+      practicesApi: customer.practicesApi,
+      attempts: customer.attempts,
+      send: (request) => customer.appointmentsApi.book(
+        requestId: request.requestId,
+        practiceId: request.choice.practiceId,
+        serviceId: request.choice.serviceId,
+        staffId: request.choice.staffId,
+        startsAt: request.choice.startsAt,
+        priceCents: request.priceCents,
+        currency: request.currency,
+        durationMin: request.durationMin,
+      ),
     ),
     null => null,
   };
@@ -109,7 +120,11 @@ class _SummaryScreenState extends State<SummaryScreen> {
           ),
           NextStep.practice: widget.backToPractice,
         },
-        details: [_details(booking.details)],
+        details: [
+          _details(booking.details),
+          const SizedBox(height: 8),
+          const Text('The practice will see your name and email address.'),
+        ],
         maybeSentMessage: maybeBookedMessage,
       ),
     );

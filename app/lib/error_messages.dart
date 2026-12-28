@@ -9,7 +9,8 @@ enum NextStep {
   appointments('My appointments'),
   practice('Back to the practice'),
   times('Choose another time'),
-  appointment('Back to the appointment');
+  appointment('Back to the appointment'),
+  calendar('Back to the calendar');
 
   const NextStep(this.label);
   final String label;
@@ -60,6 +61,9 @@ const maybeSavedMessage =
 const maybeBookedMessage =
     'Your appointment may already be booked. Look in My appointments before you '
     'book another time.';
+const maybeAddedMessage =
+    'This booking may already be saved. Look in the calendar before you add it '
+    'again.';
 const canTryAgainMessage = 'You can try again now.';
 const storageReadMessage = 'We could not read your saved login on this device.';
 const loginNotSavedMessage =
@@ -131,6 +135,9 @@ String codeMessage(ApiErrorCode code) => switch (code) {
   ApiErrorCode.tooLate =>
     'This appointment starts in less than 24 hours, so it cannot be changed or '
         'cancelled in the app. Please contact the practice.',
+  ApiErrorCode.tooEarly =>
+    'This appointment has not started yet, so it cannot be completed or a '
+        'no-show.',
   ApiErrorCode.appointmentClosed =>
     'This appointment is already cancelled or over, so it cannot be changed.',
   ApiErrorCode.rateLimited =>
@@ -347,18 +354,20 @@ ErrorInfo saveError(ApiException error, {String? limitMessage}) => _describe(
 
 String staffHasAppointments(String name) =>
     '$name still has upcoming appointments, so nothing was removed. You can '
-    'remove them when those are over or cancelled. To stop new bookings until '
-    'then, remove their working hours.';
+    'move or cancel them in the calendar, or wait until they are over. To stop '
+    'new bookings until then, remove their working hours.';
 
 String serviceHasAppointments(String name) =>
     '$name still has upcoming appointments, so nothing was removed. You can '
-    'remove it when those are over or cancelled. To stop new bookings until '
-    'then, take it away from every staff member who offers it.';
+    'cancel them in the calendar, or wait until they are over. To stop new '
+    'bookings until then, take it away from every staff member who offers it.';
 
-/// [newOffer] is the length and price now, for `SERVICE_CHANGED`.
+/// [newOffer] is the length and price now, for `SERVICE_CHANGED`. [byOwner] is
+/// true when the owner books for a guest.
 ErrorInfo bookError(
   ApiException error, {
   required String newOffer,
+  bool byOwner = false,
 }) => switch (error) {
   NotSentException() => _describe(
     error,
@@ -370,11 +379,13 @@ ErrorInfo bookError(
   _ when error.isUncertain => _describe(
     error,
     message:
-        'Your appointment may be booked, but we did not get a clear answer.',
+        '${byOwner ? 'This' : 'Your'} appointment may be booked, but we did '
+        'not get a clear answer.',
     detail:
         '${_message(error)} Trying again is safe: it never books twice. '
-        'You can also look in My appointments.',
-    next: NextStep.appointments,
+        'You can also look in '
+        '${byOwner ? 'the calendar' : 'My appointments'}.',
+    next: byOwner ? NextStep.calendar : NextStep.appointments,
   ),
   _ => _describe(
     error,
@@ -388,28 +399,31 @@ ErrorInfo bookError(
     detail: error.isGone ? 'Nothing was booked.' : null,
     next: switch (error.code) {
       ApiErrorCode.limitReached => NextStep.appointments,
-      _ when error.isGone => NextStep.practice,
+      _ when error.isGone => byOwner ? NextStep.calendar : NextStep.practice,
       _ => null,
     },
   ),
 };
 
-ErrorInfo cancelError(ApiException error) =>
-    _changeError(error, done: 'cancelled');
+ErrorInfo cancelError(ApiException error, {bool byOwner = false}) =>
+    _changeError(error, done: 'cancelled', byOwner: byOwner);
 
-ErrorInfo moveError(ApiException error) {
-  final info = _changeError(error, done: 'moved');
+ErrorInfo markError(ApiException error) =>
+    _changeError(error, done: 'changed', byOwner: true);
+
+ErrorInfo moveError(ApiException error, {bool byOwner = false}) {
+  final info = _changeError(error, done: 'moved', byOwner: byOwner);
   return switch (error.code) {
     ApiErrorCode.staffNotFound => _describe(
       error,
       message:
-          'This staff member does not offer this any more. Your old time is '
+          'This staff member does not offer this any more. The old time is '
           'still booked.',
       next: NextStep.times,
     ),
     ApiErrorCode.serviceNotFound => _describe(
       error,
-      message: serviceGoneMessage,
+      message: byOwner ? serviceGoneForOwnerMessage : serviceGoneMessage,
       next: NextStep.appointment,
     ),
     _ => info,
@@ -421,14 +435,23 @@ const serviceGoneMessage =
     'times. Your appointment stays booked. Please contact the practice if you '
     'cannot come.';
 
-/// Both changes can be sent again without harm.
-ErrorInfo _changeError(ApiException error, {required String done}) => _describe(
+const serviceGoneForOwnerMessage =
+    'Nobody offers this service any more, so there are no other times. The '
+    'appointment stays booked.';
+
+/// All changes can be sent again without harm.
+ErrorInfo _changeError(
+  ApiException error, {
+  required String done,
+  required bool byOwner,
+}) => _describe(
   error,
   message: switch (error) {
     UnconfirmedException(checked: true) =>
-      'Your appointment was not $done when we checked just now.',
+      '${byOwner ? 'The' : 'Your'} appointment was not $done when we checked just now.',
     _ when error.isUncertain =>
-      'Your appointment may be $done, but we did not get a clear answer.',
+      '${byOwner ? 'The' : 'Your'} appointment may be $done, but we did not '
+          'get a clear answer.',
     _ => null,
   },
   detail: error.isUncertain ? '${_message(error)} Trying again is safe.' : null,

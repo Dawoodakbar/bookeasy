@@ -1,4 +1,5 @@
 import '../api/appointments_api.dart';
+import '../api/calendar_api.dart';
 import '../api/practices_api.dart';
 import '../api/session_client.dart';
 import '../logic/uuid.dart';
@@ -23,12 +24,14 @@ class CustomerData {
       startsAt.difference(now()) < const Duration(hours: 24);
 }
 
-/// What the customer wants to book. [staffId] is null for anyone.
+/// What to book. [staffId] is null for anyone, and [guest] is null when
+/// customers book for themselves.
 typedef BookingChoice = ({
   String practiceId,
   String serviceId,
   String? staffId,
   DateTime startsAt,
+  Guest? guest,
 });
 
 /// Remembers the request ID of every choice that was not booked for certain, so

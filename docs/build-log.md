@@ -405,3 +405,72 @@ answer thrown away on purpose, and then Try again, gave one booking.
 - Rare: a phone with a wrong clock can miss the 24-hour warning before booking, and if the
   owner changes the practice's time zone at that moment, the page can show the old clock time
 - Not tried on a real phone
+
+## Phase 5: owner calendar (28 December 2026)
+
+### What's done
+- Owners see a day or a week, for everyone or for one staff member. It updates by itself
+  every minute.
+- They add people who call or walk in: a name, a phone number if they have it, and a time
+- They mark an appointment as completed or no-show once it has started, and can undo that
+- They can move or cancel any appointment at any time. The 24-hour rule is only for customers.
+- The calendar is now the first page when a practice can be booked
+
+### How it was built
+1. The rules went into `api.md` and `spec.md` first.
+2. Then the server with its tests, and then the app with its tests.
+3. The code was read again by the same Claude that wrote it. The separate reviewer agent
+   was not used this time.
+4. Tested on the real server, in the browser and on the iPhone simulator.
+
+### Code patterns in the backend
+
+**1. Share the steps, keep the rules apart.** Customers and owners both book, move and
+cancel. Those steps are in `appointmentChanges.ts` once. Each side only adds its own rule:
+
+```ts
+requireChangeable: () => requireBooked(old)      // owner: it must still be booked
+requireChangeable: () => requireChangeable(old)  // customer: also 24 hours before
+```
+
+**2. The same queue.** The owner's booking waits for the same lock as a customer's. So the
+two can never take the same time.
+
+**3. A guest is an appointment without an account.** There is no fake customer. The name and
+phone are saved with the appointment itself.
+
+**4. A quarter of an hour of grace.** Somebody at the desk at 10:10 can still get 10:00.
+Only owners see that time.
+
+### Code patterns in the app
+
+**1. One page, two users.** The pages for choosing a time, confirming and rescheduling are
+the same ones customers use. They get told who is using them, and change the words.
+
+**2. A shared base.** `BookedTime` holds what both see of an appointment. `Appointment` adds
+the practice for customers, and `OwnerAppointment` adds the person for owners.
+
+**3. Filter on the phone.** The server sends the whole week once. Choosing another day or one
+staff member needs no new request, so it is instant.
+
+### Problems and fixes
+| Problem | Fix |
+|---|---|
+| On an iPhone the buttons were below the screen, and nothing showed that | Shorter details, and a test that the buttons are on the first screen |
+| "Today" did not work while another week was loading | The app remembers what day it is |
+| An open page did not notice that the appointment had started | It checks every minute |
+| The message for staff who cannot be removed did not say what to do | It points to the calendar |
+| The backend tests took 32 seconds | Four groups run at once, each with its own database: 10 seconds |
+
+### Test results
+Backend 463 of 463, app 415 of 415. On the real server, a customer and the owner took the
+same time 20 times: each time exactly one got it. One walk-in sent 5 times at once was
+booked once.
+
+### What's left
+- BookEasy does not tell customers when the owner moves or cancels. The app shows the owner
+  the phone number or email instead. Messages come in Phase 7.
+- A no-show keeps its time taken. To give the time away, cancel the appointment instead.
+- Closing the app before the answer arrives is still like in Phase 4: look in the calendar
+  before adding the booking again
+- Not tried on a real phone

@@ -28,7 +28,8 @@ class ConfirmForm extends StatefulWidget {
     this.maybeSentMessage,
   });
 
-  final CustomerData customer;
+  /// Null for the owner, who can always change it afterwards.
+  final CustomerData? customer;
   final String title;
   final DateTime startsAt;
   final String label;
@@ -53,7 +54,8 @@ class _ConfirmFormState extends State<ConfirmForm> {
   final _warningKey = GlobalKey();
   late bool _warns = _isLate;
 
-  bool get _isLate => widget.customer.isTooLateToChange(widget.startsAt);
+  bool get _isLate =>
+      widget.customer?.isTooLateToChange(widget.startsAt) ?? false;
 
   @override
   void dispose() {

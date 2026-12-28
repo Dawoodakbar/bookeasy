@@ -19,7 +19,7 @@ String slotLabel(BuildContext context, ShownSlot shown) {
 }
 
 /// Such as `Mon 4 Jan 2027, 9:00 AM`, on the practice's clock.
-String whenLabel(BuildContext context, Appointment appointment) =>
+String whenLabel(BuildContext context, BookedTime appointment) =>
     '${appointment.date.label}, '
     '${formatMinutes(context, appointment.startTime)}';
 

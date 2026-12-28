@@ -53,8 +53,12 @@ what is missing if customers cannot find them yet. Slots open 90 days ahead.
 - Days off are whole days in version 1.
 - Walk-ins have no customer account: they need a guest name; phone is optional.
 
+- Owners can cancel or reschedule at any time. They see the customer's name and email, and
+  must contact them themselves until reminders are built.
+- Owners can add someone from up to 15 minutes ago, for a person at the desk.
+- Completed or no-show can be set once the appointment has started, and undone.
+
 ## Assumptions to confirm
-- Owners can cancel or reschedule at any time.
 - How reminders are sent (email, push or SMS) is undecided. Build them last.
 
 ## Later

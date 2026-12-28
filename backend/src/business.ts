@@ -2,18 +2,14 @@ import { Router } from 'express';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import { currentUser } from './auth.js';
+import { calendarRoutes } from './calendar.js';
 import { BUSINESS_COLUMNS, currentBusiness, requireBusiness, type Business } from './currentBusiness.js';
 import { brokenRule, write } from './database.js';
 import { ApiError, type Fields } from './errors.js';
 import { scheduleRoutes } from './schedule.js';
 import { serviceRoutes } from './services.js';
 import { staffRoutes } from './staff.js';
-import { nameText, parseInput } from './validation.js';
-
-export const currency = z.enum(
-  ['PKR', 'USD', 'EUR', 'GBP', 'INR', 'AED', 'SAR', 'CAD', 'AUD'],
-  'Currency is not supported',
-);
+import { currency, nameText, parseInput } from './validation.js';
 
 const businessBody = z.object({
   name: nameText,
@@ -66,6 +62,7 @@ export function businessRoutes({ pool, timezones, now }: BusinessOptions): Route
     res.json({ business: rows[0] });
   });
 
+  router.use('/', calendarRoutes(pool, now));
   router.use('/services', serviceRoutes(pool, now));
   router.use('/staff', staffRoutes(pool, now));
   router.use('/staff/:id', scheduleRoutes(pool, now));

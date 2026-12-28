@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../api/api_error_code.dart';
 import '../api/api_exception.dart';
 import '../api/appointments_api.dart';
+import '../api/calendar_api.dart';
 import '../api/practices_api.dart';
 import '../logic/load_controller.dart';
 import '../models/appointment.dart';
@@ -81,12 +82,12 @@ class BookingDetails extends SlotDetails {
 class MoveDetails extends SlotDetails {
   const MoveDetails(this.appointment, {required this.staffName});
 
-  final Appointment appointment;
+  final BookedTime appointment;
 
   @override
   final String? staffName;
   @override
-  String get timezone => appointment.practice.timezone;
+  String get timezone => appointment.timezone;
   @override
   String get serviceName => appointment.service.name;
   @override
@@ -417,12 +418,34 @@ class BookingSlotsController extends SlotsController<BookingDetails> {
   );
 }
 
+/// The same for a booking by the owner, who can also choose times that have
+/// just begun.
+class GuestSlotsController extends BookingSlotsController {
+  GuestSlotsController(
+    super._api,
+    this._calendarApi, {
+    required super.practiceId,
+    required super.serviceId,
+    required super.staffId,
+  });
+
+  final CalendarApi _calendarApi;
+
+  @override
+  Future<SlotRange> fetchSlots(PlainDate? from) => _calendarApi.newSlots(
+    serviceId: _serviceId,
+    staffId: _staffId,
+    from: from,
+    days: SlotsController.rangeDays,
+  );
+}
+
 /// Free times for moving an appointment, with [_staff] or, when it is null,
 /// with anyone.
 class MoveSlotsController extends SlotsController<MoveDetails> {
   MoveSlotsController(this._api, this._appointmentId, this._staff);
 
-  final AppointmentsApi _api;
+  final AppointmentChanges _api;
   final String _appointmentId;
   final Named? _staff;
 

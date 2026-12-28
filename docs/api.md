@@ -43,6 +43,7 @@ Every error has the same shape, and every cause has its own code:
 | 409 | `SLOT_TAKEN` | The chosen time is not free, or not free any more |
 | 409 | `SERVICE_CHANGED` | The price, currency or length is not what the customer saw |
 | 409 | `TOO_LATE` | Less than 24 hours before the start, so the customer cannot change it |
+| 409 | `TOO_EARLY` | The appointment has not started, so it cannot be completed or a no-show |
 | 409 | `APPOINTMENT_CLOSED` | It is cancelled, completed or a no-show, so it cannot be moved or cancelled |
 | 413 | `BODY_TOO_LARGE` | More than 16 KB |
 | 429 | `RATE_LIMITED` | Too many tries. The `Retry-After` header says how many seconds to wait |
@@ -255,7 +256,65 @@ moving, and every owner change to services, staff, hours and days off take turns
 practice, so a booking never uses old information. The database's `no_overlap` rule stays
 as the last guard.
 
+## Feature 5: owner calendar
+Owners only, under `/business`, so the rules of Feature 2 hold: a customer gets 403, and an
+appointment of another practice gives 404 `APPOINTMENT_NOT_FOUND`.
+
+| Method and path | Body | Returns |
+|---|---|---|
+| `GET /business/appointments?date=` | | 200 `{ today, days: [day] }` |
+| `GET /business/appointments/:id` | | 200 `{ appointment }` |
+| `GET /business/slots?serviceId=&staffId=&from=&days=` | | 200 `{ today, lastDate, days: [day] }` |
+| `POST /business/appointments` | `requestId, serviceId, staffId, startsAt, priceCents, currency, durationMin, guestName, guestPhone` | 201 `{ appointment }` |
+| `GET /business/appointments/:id/slots?staffId=&from=&days=` | | 200 `{ today, lastDate, days: [day] }` |
+| `PUT /business/appointments/:id` | `staffId, startsAt` | 200 `{ appointment }` |
+| `POST /business/appointments/:id/cancel` | | 200 `{ appointment }` |
+| `PUT /business/appointments/:id/status` | `status` | 200 `{ appointment }` |
+
+`appointment` here is what the owner sees:
+
+```json
+{ "id": "...", "status": "booked", "startsAt": "2027-01-12T04:00:00Z", "endsAt": "2027-01-12T05:00:00Z",
+  "date": "2027-01-12", "startTime": "09:00", "endTime": "10:00", "durationMin": 60,
+  "priceCents": 500000, "currency": "PKR", "timezone": "Asia/Karachi",
+  "hasStarted": false, "hasEnded": false,
+  "person": { "name": "...", "email": "...", "phone": null, "isGuest": false },
+  "service": { "id": "...", "name": "..." }, "staff": { "id": "...", "name": "..." } }
+```
+
+- `person` is the customer's account name and email, or the guest's name and phone. What is
+  not known is `null`.
+- `hasStarted` and `hasEnded` are judged by the server's clock.
+
+Week:
+- `date` is any date from 2000 to 2100, by default today at the practice. The answer has the
+  seven days of its week, Monday to Sunday: `{ date, appointments }`.
+- An appointment is listed on the day it starts, ordered by start and then staff name.
+  Cancelled ones are listed too, and so are those with staff who were removed since.
+
+Walk-in or phone booking:
+- `guestName` is 1 to 100 characters. `guestPhone` is `null` or 5 to 30 characters: digits,
+  spaces and `+ - ( ) . /`, with at least 5 digits.
+- Everything else works as in Feature 4: `requestId`, `staffId`, the free slots, and
+  `SERVICE_CHANGED`. There is no limit of 10. Checks happen in this order: `requestId` seen
+  before, 404s, `SERVICE_CHANGED`, `SLOT_TAKEN`.
+- `requestId` counts per practice.
+- `GET /business/slots` is like the practice's slots, but it also has times that began less than
+  15 minutes ago, for somebody who is standing at the desk. So does moving.
+
+Move and cancel:
+- As in Feature 4, but at any time, also less than 24 hours before the start or after it. So
+  `TOO_LATE` never happens here. The status must be `booked`, or it is `APPOINTMENT_CLOSED`.
+
+Completed or no-show:
+- `status` is `completed`, `no_show`, or `booked` to undo either of them. The same status
+  again gives 200.
+- A cancelled one gives `APPOINTMENT_CLOSED`. One that has not started gives `TOO_EARLY`.
+- The time stays taken, whatever the status, unless it is cancelled.
+
+Nobody is told about any of these changes yet; that is Feature 7. A customer sees them in
+their own list, so the app asks the owner to contact them.
+
 ## Later features (add full details before building each one)
-5. **Owner calendar:** day and week view, walk-ins, mark completed or no-show
 6. **Stats, owner:** bookings, no-shows, busiest hours
 7. **Reminders**

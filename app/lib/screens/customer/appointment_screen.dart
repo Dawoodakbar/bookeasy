@@ -59,6 +59,7 @@ class _AppointmentScreenState extends State<AppointmentScreen>
     await open<void>(
       RescheduleScreen(
         customer: widget.customer,
+        api: widget.customer.appointmentsApi,
         controller: _appointment,
         appointment: appointment,
         backToAppointment: ({bool isMoved = false}) {

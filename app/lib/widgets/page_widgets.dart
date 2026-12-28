@@ -2,12 +2,18 @@ import 'package:material_ui/material_ui.dart';
 
 /// A scrolling page with a comfortable width on large screens.
 class PageBody extends StatelessWidget {
-  const PageBody({super.key, required this.children, this.onRefresh});
+  const PageBody({
+    super.key,
+    required this.children,
+    this.onRefresh,
+    this.maxWidth = 720,
+  });
 
   final List<Widget> children;
 
   /// Called on pull down.
   final Future<void> Function()? onRefresh;
+  final double maxWidth;
 
   @override
   Widget build(BuildContext context) => switch (onRefresh) {
@@ -28,7 +34,7 @@ class PageBody extends StatelessWidget {
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
+            constraints: BoxConstraints(maxWidth: maxWidth),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: children,
