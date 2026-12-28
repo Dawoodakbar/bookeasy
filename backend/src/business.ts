@@ -9,6 +9,7 @@ import { ApiError, type Fields } from './errors.js';
 import { scheduleRoutes } from './schedule.js';
 import { serviceRoutes } from './services.js';
 import { staffRoutes } from './staff.js';
+import { statsRoutes } from './stats.js';
 import { currency, nameText, parseInput } from './validation.js';
 
 const businessBody = z.object({
@@ -63,6 +64,7 @@ export function businessRoutes({ pool, timezones, now }: BusinessOptions): Route
   });
 
   router.use('/', calendarRoutes(pool, now));
+  router.use('/stats', statsRoutes(pool, now));
   router.use('/services', serviceRoutes(pool, now));
   router.use('/staff', staffRoutes(pool, now));
   router.use('/staff/:id', scheduleRoutes(pool, now));

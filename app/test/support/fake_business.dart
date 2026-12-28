@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import 'fake_backend.dart';
 import 'fake_calendar.dart';
+import 'fake_stats.dart';
 
 typedef Json = Map<String, Object?>;
 
@@ -248,6 +249,9 @@ class FakeBusiness {
       return FakeBackend.error(404, 'BUSINESS_NOT_SET_UP');
     }
 
+    if (path case ['business', 'stats']) {
+      return fakeStats(this, request.url.queryParameters);
+    }
     if (path case ['business', 'appointments' || 'slots', ...]) {
       return FakeCalendar(this).handle(method, path.skip(1).toList(), {
         ...body,

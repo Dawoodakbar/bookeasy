@@ -8,6 +8,12 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const dateText = z.iso.date('Dates must be real dates like 2027-01-12');
 
+/** A date to look something up. Years far away only cause trouble in the database. */
+export const calendarDate = dateText.refine(
+  (date) => date >= '2000-01-01' && date <= '2100-12-31',
+  'Dates must be from 2000 to 2100',
+);
+
 /** Milliseconds of this date's midnight, as if it were in UTC. Good for counting days. */
 export const dateMs = (date: string): number => Date.parse(`${date}T00:00:00Z`);
 

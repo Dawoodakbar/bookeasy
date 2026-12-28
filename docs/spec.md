@@ -57,6 +57,8 @@ what is missing if customers cannot find them yet. Slots open 90 days ahead.
   must contact them themselves until reminders are built.
 - Owners can add someone from up to 15 minutes ago, for a person at the desk.
 - Completed or no-show can be set once the appointment has started, and undone.
+- Stats leave cancelled appointments out of the bookings and show them apart. The share of
+  no-shows is only of visits that were marked completed or no-show.
 
 ## Assumptions to confirm
 - How reminders are sent (email, push or SMS) is undecided. Build them last.

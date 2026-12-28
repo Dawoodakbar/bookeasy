@@ -16,7 +16,7 @@ import {
 } from './appointmentChanges.js';
 import { currentBusiness } from './currentBusiness.js';
 import { changeBusiness, type Database } from './database.js';
-import { addDays, dateIn, dateMs, dateText } from './dates.js';
+import { addDays, calendarDate, dateIn, dateMs } from './dates.js';
 import { ApiError } from './errors.js';
 import { checkDates, findOffer, listOpenSlots, localDays, pickStaff, slotsQuery } from './openSlots.js';
 import { SLOT_STEP_MS } from './slots.js';
@@ -38,10 +38,7 @@ interface OwnerAppointment extends BookedTime {
 /** Somebody at the desk can still get the quarter of an hour that has just begun. */
 const graceMs = SLOT_STEP_MS;
 
-const DATE_RANGE = 'date must be from 2000 to 2100';
-const weekQuery = z.object({
-  date: dateText.refine((date) => date >= '2000-01-01' && date <= '2100-12-31', DATE_RANGE).optional(),
-});
+const weekQuery = z.object({ date: calendarDate.optional() });
 
 const newSlotsQuery = z.object({ ...slotsQuery.shape, serviceId: idText });
 

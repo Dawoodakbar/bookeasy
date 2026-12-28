@@ -9,9 +9,11 @@ import 'calendar_section.dart';
 import 'practice_section.dart';
 import 'services_section.dart';
 import 'staff_section.dart';
+import 'stats_section.dart';
 
 enum OwnerSection {
   calendar('Calendar', Icons.calendar_month_outlined),
+  stats('Stats', Icons.bar_chart_outlined),
   services('Services', Icons.medical_services_outlined),
   staff('Staff', Icons.people_outline),
   practice('Practice', Icons.storefront_outlined);
@@ -62,7 +64,8 @@ class _OwnerShellState extends State<OwnerShell> {
     final OwnerControllers(:services, :staff, :business) = widget.controllers;
     switch (section) {
       case OwnerSection.calendar:
-        break; // It loads by itself whenever it opens.
+      case OwnerSection.stats:
+        break; // They load by themselves whenever they open.
       case OwnerSection.services:
         services.refresh();
       case OwnerSection.staff:
@@ -85,6 +88,10 @@ class _OwnerShellState extends State<OwnerShell> {
         controllers: controllers,
         business: business,
         openPractice: () => _open(OwnerSection.practice),
+      ),
+      OwnerSection.stats => StatsSection(
+        controllers: controllers,
+        openCalendar: () => _open(OwnerSection.calendar),
       ),
       OwnerSection.services => ServicesSection(
         controllers: controllers,

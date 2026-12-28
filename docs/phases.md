@@ -10,8 +10,8 @@ API, build with both agents, review, fix, test together, update the build log.
 | 3. Browse and free slots | see services and free times as a customer | Done |
 | 4. Booking | book, reschedule, cancel | Done |
 | 5. Owner calendar | see the day and week, add walk-ins | Done |
-| 6. Stats | see bookings, no-shows, busiest hours | Next |
-| 7. Reminders | get a message before the appointment | |
+| 6. Stats | see bookings, no-shows, busiest hours | Done |
+| 7. Reminders | get a message before the appointment | Next |
 | 8. Ready for real users | use it safely on phones and online | |
 
 ## Phase 2: business setup
@@ -40,6 +40,7 @@ API, build with both agents, review, fix, test together, update the build log.
 
 ## Phase 6: stats
 - **Owner screen:** bookings, no-shows, busiest hours, for a chosen period
+- **Done when:** the numbers match a count made straight from the database, and always add up
 
 ## Phase 7: reminders
 - **Hard part:** never sending the same reminder twice, and none after cancelling

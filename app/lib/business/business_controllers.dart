@@ -4,6 +4,7 @@ import '../api/business_api.dart';
 import '../api/calendar_api.dart';
 import '../api/practices_api.dart';
 import '../api/session_client.dart';
+import '../api/stats_api.dart';
 import '../booking/customer_data.dart';
 import '../logic/load_controller.dart';
 import '../models/business.dart';
@@ -12,6 +13,7 @@ import '../models/service.dart';
 import '../models/staff_member.dart';
 import '../models/work_period.dart';
 import 'calendar_controllers.dart';
+import 'stats_controller.dart';
 
 /// Everything the owner area needs for one login. It is thrown away when the
 /// session ends, so nothing carries over to the next user.
@@ -26,6 +28,7 @@ class OwnerControllers {
   late final BusinessApi _api = BusinessApi(_ownerClient);
   late final calendarApi = CalendarApi(_ownerClient);
   late final calendar = CalendarController(calendarApi);
+  late final stats = StatsController(StatsApi(_ownerClient));
 
   /// Of bookings for guests.
   final attempts = BookingAttempts();
@@ -62,6 +65,7 @@ class OwnerControllers {
     staff.dispose();
     timezones.dispose();
     calendar.dispose();
+    stats.dispose();
   }
 }
 

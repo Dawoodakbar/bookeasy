@@ -315,6 +315,34 @@ Completed or no-show:
 Nobody is told about any of these changes yet; that is Feature 7. A customer sees them in
 their own list, so the app asks the owner to contact them.
 
+## Feature 6: stats
+Owners only, under `/business`, so the rules of Feature 2 hold.
+
+| Method and path | Returns |
+|---|---|
+| `GET /business/stats?days=` | 200 `{ today, from, to, bookings, firstNotMarked, hours }` |
+| `GET /business/stats?from=&to=` | the same, for chosen dates |
+
+```json
+{ "today": "2027-01-28", "from": "2027-01-01", "to": "2027-01-28",
+  "bookings": { "total": 40, "completed": 30, "noShow": 4, "notMarked": 5, "upcoming": 1, "cancelled": 6 },
+  "firstNotMarked": "2027-01-05",
+  "hours": [{ "weekday": 1, "hour": 9, "count": 8 }] }
+```
+
+- `days` is 1 to 366, by default 28: that many days, of which the last is today at the
+  practice. Four whole weeks have every weekday equally often, so weekdays can be compared.
+- `from` and `to` go together, and never with `days`. Both are included. They are from 2000 to
+  2100, and at most 366 days. They may be in the future.
+- An appointment counts on the day, and in the hour, that it starts on the practice's clock.
+  Those with staff or services that were removed since count too.
+- `total` leaves out the cancelled ones, and is always `completed + noShow + notMarked +
+  upcoming`. `notMarked` is over, but still `booked`; `firstNotMarked` is the date of the
+  earliest one, or `null`, so that the app can open that day. `upcoming` is `booked` and not over yet.
+- `hours` counts the same appointments as `total`. Weekday 0 is Sunday. Hours with none are
+  left out. It is ordered by weekday and then hour.
+- The app works out the share of no-shows as `noShow / (completed + noShow)`, because nobody
+  knows yet about the others.
+
 ## Later features (add full details before building each one)
-6. **Stats, owner:** bookings, no-shows, busiest hours
 7. **Reminders**

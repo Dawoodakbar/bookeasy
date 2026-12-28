@@ -8,6 +8,7 @@ import '../../models/days_off.dart';
 import '../../models/plain_date.dart';
 import '../../widgets/editor_screen.dart';
 import '../../widgets/form_controller.dart';
+import '../../widgets/pick_date.dart';
 import '../../widgets/picker_field.dart';
 
 const _daysAhead = 3 * 366;
@@ -35,31 +36,9 @@ class _DaysOffFormState extends State<DaysOffForm> {
 
   PlainDate get _today => PlainDate.fromDateTime(DateTime.now());
 
-  Future<PlainDate?> _pick({
-    required String title,
-    required PlainDate initial,
-    required PlainDate first,
-    required PlainDate last,
-  }) async {
-    // The picker refuses to open on a date outside its range.
-    final opensOn = initial.isBefore(first)
-        ? first
-        : last.isBefore(initial)
-        ? last
-        : initial;
-    final picked = await showDatePicker(
-      context: context,
-      useRootNavigator: false,
-      helpText: title,
-      initialDate: opensOn.toDateTime(),
-      firstDate: first.toDateTime(),
-      lastDate: last.toDateTime(),
-    );
-    return picked == null ? null : PlainDate.fromDateTime(picked);
-  }
-
   Future<void> _pickStart() async {
-    final start = await _pick(
+    final start = await pickDate(
+      context,
       title: 'First day off',
       initial: _start ?? _today,
       // Days off may already have started.
@@ -82,7 +61,8 @@ class _DaysOffFormState extends State<DaysOffForm> {
     // the server decides about dates that close to today.
     final earliest = _today.addDays(-2);
     final start = _start;
-    final end = await _pick(
+    final end = await pickDate(
+      context,
       title: 'Last day off',
       initial: _end ?? start ?? _today,
       first: start != null && earliest.isBefore(start) ? start : earliest,

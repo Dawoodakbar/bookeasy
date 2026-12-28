@@ -474,3 +474,61 @@ booked once.
 - Closing the app before the answer arrives is still like in Phase 4: look in the calendar
   before adding the booking again
 - Not tried on a real phone
+
+## Phase 6: stats (28 December 2026)
+
+### What's done
+- Owners have a new page, Stats. It counts bookings, completed visits, no-shows, cancelled
+  ones, those still to come, and visits nobody has marked yet.
+- It says which hour of the week is busiest, and compares hours and weekdays with bars
+- The period is 7 days, 4 weeks, 12 weeks, or dates the owner chooses, up to 366 days
+- A button goes to the first day with a visit that still has to be marked
+
+### How it was built
+1. The rules went into `api.md` first: what counts, and on which day.
+2. Then the server with its tests, and then the app with its tests.
+3. The code was read again by the same Claude that wrote it. The separate reviewer agent
+   was not used this time.
+4. Tested on the real server, in the browser and on the iPhone simulator.
+
+### Code patterns in the backend
+
+**1. Let the database count.** The server does not fetch every appointment. It asks one
+question, and gets one row for each hour of the week:
+
+```sql
+count(*) FILTER (WHERE status = 'no_show') ... GROUP BY weekday, hour
+```
+
+**2. All numbers from one question.** The totals are the sum of those rows. So they always
+add up, even when somebody books at that moment.
+
+**3. The practice's clock.** The time is changed to the practice's timezone before the
+weekday and hour are taken from it. 9:00 stays 9:00 when the clocks change.
+
+### Code patterns in the app
+
+**1. Bars with their numbers.** `BarList` draws one bar for each hour or day, with the number
+next to it. Nobody has to guess a length, and a screen reader reads "Monday: 9 bookings".
+
+**2. Never old numbers for a new period.** Choosing another period shows loading first.
+
+**3. An honest share of no-shows.** It is only of visits that were marked. A page that counted
+unmarked visits as "came" would make the practice look better than it is.
+
+### Problems and fixes
+| Problem | Fix |
+|---|---|
+| Flutter's picker for two dates did not fit when typing dates on a phone | Two simple pickers: first day, then last day. The second only offers days that are allowed. |
+| "Open the calendar" opened today, not the visit to mark | The server also sends the first day with such a visit, and the button opens it |
+| The number cards were not in line with the rest | The same edges for everything |
+| The date picker would have been in the code twice | One shared `pickDate` |
+
+### Test results
+Backend 486 of 486, app 427 of 427. On the real server the numbers were the same as a count
+straight from the database. With 20,000 visits in a year, the answer took 0.03 seconds.
+
+### What's left
+- No money and no stats for each staff member. The spec does not ask for them.
+- "Busiest" is about the number of bookings, not how long they take
+- Not tried on a real phone

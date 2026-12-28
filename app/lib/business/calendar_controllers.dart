@@ -70,6 +70,13 @@ class CalendarController extends LoadController<CalendarWeek> {
     }
   }
 
+  /// Opens [date] for everyone, whatever was chosen before.
+  void showDay(PlainDate date) {
+    _showsWeek = false;
+    _staffId = null;
+    select(date);
+  }
+
   /// Someone who looks at today keeps looking at today after midnight.
   @override
   Future<bool> refresh() async {
