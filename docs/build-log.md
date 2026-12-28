@@ -591,3 +591,66 @@ hangs up, and is too busy. Five jobs at the same time sent six reminders, each o
 - The first reminder comes when changing in the app has just closed, because both are 24 hours
 - "Sent" means that the mail server took it, not that somebody read it
 - Guests get nothing. Emails are only in English, and cannot be turned off.
+
+## Phase 8, part A: account safety (28 December 2026)
+
+Phase 8 has three parts: A. account safety, B. going online, C. phones and legal rules.
+This is part A.
+
+### What's done
+- **Confirm your email:** after sign up a code comes by email. Appointment emails only go to
+  confirmed addresses, so nobody can send our emails to a stranger
+- **Forgot your password:** a code by email lets you choose a new one
+- **Log out everywhere:** for a lost phone
+- **Delete my account:** needs the password, and is refused while there are upcoming appointments
+- A new page "Your account", behind the person icon at the top
+
+### How it was built
+1. The rules went into `api.md`, `spec.md` and `architecture.md`.
+2. Then the server with its tests, and then the app with its tests.
+3. The code was read again by the same Claude that wrote it. The separate reviewer agent
+   was not used.
+4. Tried with a test account on the real server: the code was typed on the iPhone simulator, and
+   the new password, log out everywhere and deleting were tried in the browser.
+
+### Code patterns in the backend
+
+**1. A code is calculated, not saved.** The table `account_codes` only has a row with an ID. The
+code is made from that ID and `JWT_SECRET`. Somebody who steals the database cannot read the codes.
+
+**2. Guessing does not work.** A code has 8 digits, works for 1 hour, and stops after 5 wrong tries.
+At most 5 codes are sent per hour.
+
+**3. Do not tell who has an account.** "Forgot password" gives the same answer for every address.
+
+**4. A login has a version number.** The number is in the login token and in the table `users`.
+"Log out everywhere" and a new password raise the number, so all older logins stop at once.
+
+**5. Empty a deleted account, but keep the row.** Name, email and password are erased. The row
+stays, because the dentist's past appointments and stats still need it. A rule in the database
+makes sure that a deleted account has no email or password left.
+
+### Code patterns in the app
+
+**1. A login has an identity.** Confirming the email changes the user, but it is still the same
+login. So the app updates the card, and does not start the whole screen again.
+
+**2. One place for "this login has ended".** All account requests go through `_withSession`.
+If the server says that the login is over, the login page opens.
+
+### Problems and fixes
+| Problem | Fix |
+|---|---|
+| An owner could delete the account while creating a practice, and leave the practice behind | Both now wait for each other, by locking the user's row |
+| The app promised a reminder also to people who get none | It now asks them to confirm their email first |
+| Owners were told that BookEasy emails every customer | The server now says for each customer whether it can (`getsEmails`) |
+
+### Test results
+Backend 548 of 548, app 448 of 448.
+
+### What's left
+- Everybody has to log in once more after this update, because old logins have no version number
+- Accounts made before this update also have to confirm their email
+- There is no way yet to change an email address or a name. With a wrong address, delete the
+  account and sign up again
+- No code has gone through a real email service yet (part B)

@@ -11,6 +11,9 @@ typedef Json = Map<String, Object?>;
 
 /// One owner's practice, following Features 2 and 3 of docs/api.md.
 class FakeBusiness {
+  /// False when customers have not confirmed their email.
+  bool customersGetEmails = true;
+
   Json? details;
   final services = <Json>[];
   final staff = <Json>[];

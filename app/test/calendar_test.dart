@@ -417,6 +417,19 @@ void main() {
       expect(find.textContaining('is on its way'), findsOneWidget);
     });
 
+    testWidgets('the owner has to when the email is not confirmed', (
+      tester,
+    ) async {
+      backend.businessOf(owner).customersGetEmails = false;
+      add(guest: null);
+      await start(tester);
+      await tapOn(tester, person('\nSara'));
+      await tapText(tester, 'Cancel appointment');
+      expect(find.textContaining('please do it yourself: '), findsOneWidget);
+      await tapOn(tester, find.text('Cancel appointment').last);
+      expect(find.text('Customer told'), findsNothing);
+    });
+
     testWidgets('not about a visit that has begun', (tester) async {
       add(time: '10:00', guest: null);
       await start(tester);

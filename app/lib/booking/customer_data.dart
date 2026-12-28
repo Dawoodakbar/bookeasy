@@ -8,13 +8,19 @@ import '../models/appointment.dart';
 /// Everything the customer pages need for one login. It is thrown away when
 /// the session ends, so nothing carries over to the next user.
 class CustomerData {
-  CustomerData(SessionClient client, {this.now = DateTime.now})
-    : practicesApi = PracticesApi(client),
-      appointmentsApi = AppointmentsApi(client);
+  CustomerData(
+    SessionClient client, {
+    required this.isEmailConfirmed,
+    this.now = DateTime.now,
+  }) : practicesApi = PracticesApi(client),
+       appointmentsApi = AppointmentsApi(client);
 
   final PracticesApi practicesApi;
   final AppointmentsApi appointmentsApi;
   final attempts = BookingAttempts();
+
+  /// Without this the customer gets no reminders.
+  final bool Function() isEmailConfirmed;
 
   /// Only for comparing with exact moments, never for showing a time.
   final DateTime Function() now;

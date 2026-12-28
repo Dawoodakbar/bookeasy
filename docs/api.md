@@ -6,7 +6,7 @@ Base URL in development: `http://localhost:3100/api`
 - Times are UTC ISO 8601: `2027-01-12T08:00:00Z`. Dates are `YYYY-MM-DD` in the
   business's timezone. Working hours are local `HH:MM`.
 - Money is a whole number of the smallest unit: `priceCents`.
-- Send `Authorization: Bearer <token>` everywhere except sign up and log in.
+- Send `Authorization: Bearer <token>` everywhere except under `/auth`.
 - `GET /health` needs no login: 200 `{ status: "ok" }`, or 503 when the database is down.
 
 ## Errors
@@ -30,7 +30,7 @@ Every error has the same shape, and every cause has its own code:
 | 400 | `INVALID_JSON` | The body is not readable JSON |
 | 401 | `WRONG_LOGIN` | Email or password is wrong. Never says which one, or strangers could find out who has an account |
 | 401 | `LOGIN_REQUIRED` | No token, a broken one, or the account no longer exists |
-| 401 | `SESSION_EXPIRED` | The token was real but is too old |
+| 401 | `SESSION_EXPIRED` | The token was real, but it is too old, or somebody logged out everywhere or chose a new password since |
 | 403 | `OWNERS_ONLY` | A customer used an owner path |
 | 403 | `CUSTOMERS_ONLY` | An owner used a customer path |
 | 404 | `PATH_NOT_FOUND` | No such address in the API |
@@ -39,7 +39,7 @@ Every error has the same shape, and every cause has its own code:
 | 409 | `EMAIL_TAKEN` | The email already has an account |
 | 409 | `BUSINESS_EXISTS` | The owner already has a practice |
 | 409 | `LIMIT_REACHED` | 50 staff, 100 services, or 10 upcoming appointments |
-| 409 | `HAS_APPOINTMENTS` | Removing a staff member or service that still has upcoming appointments |
+| 409 | `HAS_APPOINTMENTS` | Removing a staff member, service or account that still has upcoming appointments |
 | 409 | `SLOT_TAKEN` | The chosen time is not free, or not free any more |
 | 409 | `SERVICE_CHANGED` | The price, currency or length is not what the customer saw |
 | 409 | `TOO_LATE` | Less than 24 hours before the start, so the customer cannot change it |
@@ -62,9 +62,54 @@ traces.
 | `POST /auth/login` | `email, password` | 200 `{ token, user }` |
 | `GET /me` | | 200 `{ user }` |
 
-`user` is `{ id, name, email, role }`; `role` is `customer` or `owner`.
+`user` is `{ id, name, email, role, emailConfirmed }`; `role` is `customer` or `owner`.
 Names are 1 to 100 characters, emails at most 254, passwords 8 to 256. Emails are saved
 and returned in lowercase. A badly formed email gives 400. Never return the password hash.
+
+### Account safety
+| Method and path | Body | Returns |
+|---|---|---|
+| `POST /auth/forgot-password` | `email` | 204, always |
+| `POST /auth/reset-password` | `email, code, password` | 200 `{ token, user }` |
+| `POST /account/email-code` | | 204 |
+| `POST /account/confirm-email` | `code` | 200 `{ user }` |
+| `POST /account/log-out-everywhere` | | 204 |
+| `POST /account/delete` | `password` | 204 |
+
+Codes:
+- A code is 8 digits, sent by email. Spaces and hyphens in it are ignored. It works for 1 hour.
+- Sign up sends the first one to confirm the email. `email-code` sends another, or nothing when
+  the email is confirmed already.
+- One account gets at most one code a minute and 5 an hour, for each of the two purposes. After
+  that `email-code` gives `RATE_LIMITED`. `forgot-password` still says 204 and sends nothing,
+  or strangers could find out who has an account.
+- All codes that are not too old work, because emails can arrive in the wrong order. Using one
+  ends the others. After 5 wrong tries a code never works again.
+- A wrong, old or used code gives `INVALID_INPUT` for the field `code`. `reset-password` says
+  the same for an email without an account.
+- The database never holds a code. The server works it out from the ID of its row and
+  `JWT_SECRET`.
+
+Confirming:
+- People can use everything without it, but **only confirmed addresses get emails about
+  appointments**. So nobody can make BookEasy write to a stranger, except for one code.
+- `confirm-email` gives 200 for an email that is confirmed already, whatever the code.
+- Choosing a new password with a code confirms the email too.
+- These emails do not have the name, because anybody can type any name and address at sign up.
+
+Logging out everywhere:
+- Every token made before stops working at once, also the one of this request. A new password
+  does the same, and then gives a new token.
+
+Deleting:
+- A wrong password gives `INVALID_INPUT` for the field `password`.
+- Accounts with upcoming appointments give `HAS_APPOINTMENTS`. For an owner this is about the
+  practice. They have to be cancelled first, so nobody waits for a visit that nobody knows of.
+- The name, email and password are erased for good, and the email can sign up again. The
+  appointments stay without them, because they belong to the other side too: the owner sees
+  "Deleted customer".
+- For an owner, staff, services, hours and days off are removed too, and the names and phone
+  numbers of guests are erased. Customers still see the practice in their past appointments.
 
 ## Feature 2: business setup
 Owners only: a customer gets 403. An owner has one business, found from the token,
@@ -278,13 +323,15 @@ appointment of another practice gives 404 `APPOINTMENT_NOT_FOUND`.
   "date": "2027-01-12", "startTime": "09:00", "endTime": "10:00", "durationMin": 60,
   "priceCents": 500000, "currency": "PKR", "timezone": "Asia/Karachi",
   "hasStarted": false, "hasEnded": false,
-  "person": { "name": "...", "email": "...", "phone": null, "isGuest": false }, "notice": null,
+  "person": { "name": "...", "email": "...", "phone": null, "isGuest": false, "getsEmails": true }, "notice": null,
   "service": { "id": "...", "name": "..." }, "staff": { "id": "...", "name": "..." } }
 ```
 
 - `person` is the customer's account name and email, or the guest's name and phone. What is
   not known is `null`.
 - `hasStarted` and `hasEnded` are judged by the server's clock.
+- `getsEmails` is false for guests, and for customers who have not confirmed their email. The
+  owner then has to tell them about changes.
 - `notice` is how telling the customer about the owner's last move or cancellation went:
   `waiting`, `sent`, `failed`, or `null` when there is nothing to tell. See Feature 7.
 
@@ -347,8 +394,8 @@ Owners only, under `/business`, so the rules of Feature 2 hold.
   knows yet about the others.
 
 ## Feature 7: emails
-The server sends these by itself, in English. There are no new paths. Only customers get them,
-never guests or owners.
+The server sends these by itself, in English. There are no new paths. Only customers who have
+confirmed their email get them, never guests or owners. For codes, see Feature 1.
 
 | Email | When |
 |---|---|

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../auth/validators.dart';
 import '../error_messages.dart';
 import 'error_view.dart';
 import 'form_controller.dart';
@@ -102,6 +103,8 @@ class SubmitButton extends StatelessWidget {
     required this.label,
     required this.busyLabel,
     required this.onPressed,
+    this.isMain = true,
+    this.isDangerous = false,
   });
 
   final FormController form;
@@ -109,28 +112,82 @@ class SubmitButton extends StatelessWidget {
   final String busyLabel;
   final VoidCallback onPressed;
 
+  /// Whether this is what the page is for.
+  final bool isMain;
+  final bool isDangerous;
+
   @override
   Widget build(BuildContext context) {
     final seconds = form.secondsToWait;
+    final onTap = form.busy || seconds > 0 ? null : onPressed;
+    final child = form.busy
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 12),
+              Flexible(child: Text(busyLabel)),
+            ],
+          )
+        : seconds > 0
+        ? WaitLabel(label, seconds: seconds)
+        : Text(label);
+    if (!isMain) return OutlinedButton(onPressed: onTap, child: child);
+    final colors = Theme.of(context).colorScheme;
     return FilledButton(
-      onPressed: form.busy || seconds > 0 ? null : onPressed,
-      child: form.busy
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-                const SizedBox(width: 12),
-                Flexible(child: Text(busyLabel)),
-              ],
+      style: isDangerous
+          ? FilledButton.styleFrom(
+              backgroundColor: colors.error,
+              foregroundColor: colors.onError,
             )
-          : seconds > 0
-          ? WaitLabel(label, seconds: seconds)
-          : Text(label),
+          : null,
+      onPressed: onTap,
+      child: child,
     );
   }
+}
+
+/// For the digits from an email.
+class CodeField extends StatelessWidget {
+  const CodeField({
+    super.key,
+    required this.field,
+    required this.controller,
+    required this.readOnly,
+    required this.action,
+    this.onSubmitted,
+  });
+
+  final FieldHandle field;
+  final TextEditingController controller;
+  final bool readOnly;
+  final TextInputAction action;
+
+  /// Runs on the Enter key.
+  final VoidCallback? onSubmitted;
+
+  @override
+  Widget build(BuildContext context) => TextFormField(
+    key: field.key,
+    controller: controller,
+    focusNode: field.focus,
+    readOnly: readOnly,
+    validator: field.check(validateEmailCode),
+    onChanged: field.changed,
+    onFieldSubmitted: (_) => onSubmitted?.call(),
+    keyboardType: TextInputType.number,
+    textInputAction: action,
+    autocorrect: false,
+    enableSuggestions: false,
+    autofillHints: const [AutofillHints.oneTimeCode],
+    decoration: const InputDecoration(
+      labelText: 'Code from the email',
+      errorMaxLines: 3,
+    ),
+  );
 }
 
 class EmailField extends StatelessWidget {
@@ -140,12 +197,16 @@ class EmailField extends StatelessWidget {
     required this.controller,
     required this.readOnly,
     required this.validator,
+    this.onSubmitted,
   });
 
   final FieldHandle field;
   final TextEditingController controller;
   final bool readOnly;
   final FormFieldValidator<String> validator;
+
+  /// Runs on the Enter key. Without it, Enter goes to the next field.
+  final VoidCallback? onSubmitted;
 
   @override
   Widget build(BuildContext context) => TextFormField(
@@ -155,8 +216,11 @@ class EmailField extends StatelessWidget {
     readOnly: readOnly,
     validator: field.check(validator),
     onChanged: field.changed,
+    onFieldSubmitted: onSubmitted == null ? null : (_) => onSubmitted!(),
     keyboardType: TextInputType.emailAddress,
-    textInputAction: TextInputAction.next,
+    textInputAction: onSubmitted == null
+        ? TextInputAction.next
+        : TextInputAction.done,
     autocorrect: false,
     autofillHints: const [AutofillHints.username, AutofillHints.email],
     decoration: const InputDecoration(labelText: 'Email', errorMaxLines: 3),
@@ -173,6 +237,7 @@ class PasswordField extends StatefulWidget {
     required this.autofillHint,
     required this.onSubmitted,
     this.helperText,
+    this.label = 'Password',
   });
 
   final FieldHandle field;
@@ -184,6 +249,7 @@ class PasswordField extends StatefulWidget {
   /// Runs on the Enter key.
   final VoidCallback onSubmitted;
   final String? helperText;
+  final String label;
 
   @override
   State<PasswordField> createState() => _PasswordFieldState();
@@ -207,7 +273,7 @@ class _PasswordFieldState extends State<PasswordField> {
     autofillHints: [widget.autofillHint],
     onFieldSubmitted: (_) => widget.onSubmitted(),
     decoration: InputDecoration(
-      labelText: 'Password',
+      labelText: widget.label,
       helperText: widget.helperText,
       errorMaxLines: 3,
       suffixIcon: IconButton(

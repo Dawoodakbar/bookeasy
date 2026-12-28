@@ -2,6 +2,7 @@ import cors from 'cors';
 import express, { type Express, type Response } from 'express';
 import { rateLimit, type Options } from 'express-rate-limit';
 import type { Pool } from 'pg';
+import { accountRoutes } from './account.js';
 import { appointmentRoutes } from './appointments.js';
 import { authRoutes, currentUser, requireCustomer, requireOwner, requireUser } from './auth.js';
 import { businessRoutes } from './business.js';
@@ -18,7 +19,7 @@ export interface AppOptions {
   /** A separate connection for GET /health. */
   healthPool: Pool;
   jwtSecret: string;
-  /** Tries per 15 minutes, per IP address, counted separately for sign up and login. */
+  /** Tries per 15 minutes, per IP address, counted separately for each path of LIMITED_PATHS. */
   authRateLimit: number;
   /** Requests per minute, per user, for all /practices and /appointments paths together. */
   practiceRateLimit: number;
@@ -35,6 +36,8 @@ export interface AppOptions {
 }
 
 const MAX_BODY_BYTES = 16 * 1024;
+/** Where somebody could guess passwords or codes, or make many accounts or emails. */
+const LIMITED_PATHS = ['/auth/signup', '/auth/login', '/auth/forgot-password', '/auth/reset-password', '/account'];
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 export function createApp(options: AppOptions): Express {
@@ -64,8 +67,8 @@ export function createApp(options: AppOptions): Express {
   });
 
   app.get('/api/health', health(options.healthPool));
-  for (const path of ['/api/auth/signup', '/api/auth/login']) {
-    app.use(path, authLimiter(authRateLimit));
+  for (const path of LIMITED_PATHS) {
+    app.use(`/api${path}`, authLimiter(authRateLimit));
   }
   app.use((req, _res, next) => {
     // express.json would first receive all of it, and only then refuse it.
@@ -81,11 +84,12 @@ export function createApp(options: AppOptions): Express {
   });
   app.use(limitTime(requestLimitMs, log));
 
-  app.use('/api/auth', authRoutes(pool, jwtSecret));
+  app.use('/api/auth', authRoutes(pool, jwtSecret, now));
   const loggedIn = requireUser(pool, jwtSecret);
   app.get('/api/me', loggedIn, (_req, res) => {
     res.json({ user: currentUser(res) });
   });
+  app.use('/api/account', loggedIn, accountRoutes(pool, jwtSecret, now));
 
   const timezones = timezoneList(pool);
   app.get('/api/timezones', loggedIn, async (_req, res) => {
@@ -101,7 +105,7 @@ export function createApp(options: AppOptions): Express {
   return app;
 }
 
-/** Per IP address, because nobody is logged in yet. */
+/** Per IP address, because most of these people are not logged in. */
 const authLimiter = (limit: number) =>
   rateLimit({
     windowMs: 15 * 60 * 1000,

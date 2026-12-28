@@ -24,6 +24,10 @@ class BookedScreen extends StatelessWidget {
   String? get _reminders {
     if (appointment.status != AppointmentStatus.booked) return null;
     final left = appointment.startsAt.difference(customer.now());
+    if (left > const Duration(hours: 2) && !customer.isEmailConfirmed()) {
+      return 'We cannot remind you yet. Please confirm your email first: '
+          'there is a button on the home page.';
+    }
     if (left > const Duration(hours: 24)) {
       return 'We will remind you by email 24 hours and 2 hours before.';
     }

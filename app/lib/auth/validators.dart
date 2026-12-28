@@ -6,6 +6,8 @@ const maxEmailLength = 254;
 const minPasswordLength = 8;
 const maxPasswordLength = 256;
 
+const emailCodeLength = 8;
+
 final _email = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
 
 String? validateName(String? value) {
@@ -24,6 +26,14 @@ String? validateEmail(String? value) {
   }
   return _email.hasMatch(email) ? null : 'Enter a valid email address';
 }
+
+/// People may copy the space that makes the code easier to read.
+String cleanEmailCode(String text) => text.replaceAll(RegExp(r'[\s-]'), '');
+
+String? validateEmailCode(String? value) =>
+    RegExp('^[0-9]{$emailCodeLength}\$').hasMatch(cleanEmailCode(value ?? ''))
+    ? null
+    : 'Enter the $emailCodeLength digits from the email';
 
 String? validateExistingPassword(String? value) =>
     (value ?? '').isEmpty ? 'Enter your password' : null;

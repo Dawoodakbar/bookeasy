@@ -6,13 +6,16 @@ import type { SendMail } from './mailer.js';
 interface EmailJobOptions {
   pool: Pool;
   send: SendMail;
+  /** For the codes in emails. The API must have the same one. */
+  secret: string;
   log?: Log;
   now?: () => Date;
   everyMs?: number;
 }
 
 /** Sends what is due, again and again, next to answering requests. Several servers can do this at once. */
-export function startEmailJob({ pool, send, log = console.error, now = () => new Date(), everyMs = 15_000 }: EmailJobOptions) {
+export function startEmailJob(options: EmailJobOptions) {
+  const { pool, send, secret, log = console.error, now = () => new Date(), everyMs = 15_000 } = options;
   let isStopping = false;
   let hasTrouble = false;
   let timer: NodeJS.Timeout | undefined;
@@ -20,7 +23,7 @@ export function startEmailJob({ pool, send, log = console.error, now = () => new
   const work = async () => {
     try {
       await queueReminders(pool, now());
-      while (!isStopping && (await sendNextEmail(pool, send, now, log)));
+      while (!isStopping && (await sendNextEmail({ pool, send, secret, now, log })));
       hasTrouble = false;
     } catch (err) {
       // Usually the database is off. One line is enough, not one every few seconds.

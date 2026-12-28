@@ -5,6 +5,7 @@ import '../../business/business_controllers.dart';
 import '../../models/business.dart';
 import '../../widgets/auth_layout.dart';
 import '../../widgets/log_out_button.dart';
+import '../account/account_screen.dart';
 import 'calendar_section.dart';
 import 'practice_section.dart';
 import 'services_section.dart';
@@ -116,6 +117,7 @@ class _OwnerShellState extends State<OwnerShell> {
       appBar: AppBar(
         title: Text(business.name),
         actions: [
+          AccountButton(auth: auth),
           LogOutButton(auth: auth, inAppBar: true),
           const SizedBox(width: 8),
         ],

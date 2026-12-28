@@ -7,6 +7,7 @@ import '../../logic/load_controller.dart';
 import '../../widgets/load_view.dart';
 import '../../widgets/log_out_button.dart';
 import '../../widgets/session_area.dart';
+import '../account/account_screen.dart';
 import 'owner_shell.dart';
 import 'practice_form.dart';
 
@@ -86,7 +87,10 @@ class _OwnerHomeState extends State<_OwnerHome> {
       _ => Scaffold(
         appBar: AppBar(
           title: const Text('BookEasy'),
-          actions: [LogOutButton(auth: widget.auth, inAppBar: true)],
+          actions: [
+            AccountButton(auth: widget.auth),
+            LogOutButton(auth: widget.auth, inAppBar: true),
+          ],
         ),
         body: LoadView(
           controller: _business,

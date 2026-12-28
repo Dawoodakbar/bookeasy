@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { currentUser } from './auth.js';
 import { calendarRoutes } from './calendar.js';
 import { BUSINESS_COLUMNS, currentBusiness, requireBusiness, type Business } from './currentBusiness.js';
-import { brokenRule, write } from './database.js';
+import { brokenRule, inTransaction, lockUser, write } from './database.js';
 import { ApiError, type Fields } from './errors.js';
 import { scheduleRoutes } from './schedule.js';
 import { serviceRoutes } from './services.js';
@@ -78,13 +78,15 @@ const CODE_TRIES = 5;
 async function insertBusiness(pool: Pool, ownerId: string, input: BusinessInput, triesLeft = CODE_TRIES): Promise<Business> {
   try {
     // The database fills in a random code.
-    const { rows } = await write<Business>(
-      pool,
-      `INSERT INTO businesses (owner_id, name, address, timezone, currency) VALUES ($1, $2, $3, $4, $5)
-       RETURNING ${BUSINESS_COLUMNS}`,
-      [ownerId, input.name, input.address, input.timezone, input.currency],
-    );
-    return rows[0]!;
+    return await inTransaction(pool, async (db) => {
+      await lockUser(db, ownerId); // An account that is being deleted must not leave a practice behind.
+      const { rows } = await db.query<Business>(
+        `INSERT INTO businesses (owner_id, name, address, timezone, currency) VALUES ($1, $2, $3, $4, $5)
+         RETURNING ${BUSINESS_COLUMNS}`,
+        [ownerId, input.name, input.address, input.timezone, input.currency],
+      );
+      return rows[0]!;
+    });
   } catch (err) {
     // Another business has the same code: try again with a new one. (A second business for this
     // owner breaks a different rule, which RULE_ERRORS turns into BUSINESS_EXISTS.)

@@ -15,7 +15,7 @@ import {
   type BookedTime,
 } from './appointmentChanges.js';
 import { currentUser } from './auth.js';
-import { inTransaction, lockBusiness, lockCustomer, type Database } from './database.js';
+import { inTransaction, lockBusiness, lockUser, type Database } from './database.js';
 import { ApiError } from './errors.js';
 import { isUpcoming, requireRoomToBook } from './limits.js';
 import { checkDates, findOffer, listOpenSlots, pickStaff, slotsQuery } from './openSlots.js';
@@ -57,7 +57,7 @@ export function appointmentRoutes(pool: Pool, now: () => Date): Router {
     const input = await parseInput(bookBody, req.body);
     const customerId = currentUser(res).id;
     const { status, appointment } = await inTransaction(pool, async (db) => {
-      await lockCustomer(db, customerId);
+      await lockUser(db, customerId);
       const { rows } = await db.query<{ id: string }>(
         'SELECT id FROM appointments WHERE customer_id = $1 AND request_id = $2',
         [customerId, input.requestId],
@@ -127,7 +127,7 @@ function changeAppointment(
   work: (db: Database, old: Appointment, time: Date) => Promise<void>,
 ): Promise<Appointment> {
   return inTransaction(pool, async (db) => {
-    await lockCustomer(db, customerId);
+    await lockUser(db, customerId);
     const { practice } = await findAppointment(db, customerId, id, now());
     await lockBusiness(db, practice.id);
     const time = now(); // After the waiting is over, so read the appointment again too.

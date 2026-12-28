@@ -50,6 +50,11 @@ what is missing if customers cannot find them yet. Slots open 90 days ahead.
 - Reminders go out by email, 24 hours and 2 hours before. Never twice, and never after
   cancelling. Guests have no email address, so they get none.
 - Customers get an email when the owner moves or cancels their appointment.
+- Only confirmed email addresses get emails about appointments. The app asks customers to
+  confirm, and owners see who has not.
+- A forgotten password is replaced with a code from an email. That logs out all devices.
+- Everybody can log out everywhere, and delete their account when nothing is coming up. Names
+  and emails are then erased; the other side keeps its appointments without them.
 - Owners can only access their own business's data. Customers can only access
   their own appointments.
 - Days off are whole days in version 1.

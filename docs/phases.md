@@ -12,7 +12,9 @@ API, build with both agents, review, fix, test together, update the build log.
 | 5. Owner calendar | see the day and week, add walk-ins | Done |
 | 6. Stats | see bookings, no-shows, busiest hours | Done |
 | 7. Reminders | get an email before the appointment, and when the owner changes it | Done |
-| 8. Ready for real users | use it safely on phones and online | Next |
+| 8A. Account safety | confirm your email, reset a password, log out everywhere, delete your account | Done |
+| 8B. Going online | use it from anywhere, and get real emails | Next |
+| 8C. Phones and rules | install it on real phones | Later |
 
 ## Phase 2: business setup
 - **Owner screens:** create practice, services, staff, weekly hours, days off
@@ -49,21 +51,26 @@ API, build with both agents, review, fix, test together, update the build log.
 - **Done when:** several servers at once send each reminder once, and a cancelled appointment
   gets none
 
-## Phase 8: ready for real users
-- Share link and QR code for a practice
-- Compress large answers from the server
-- Remember an unfinished booking on the phone, in case the app closes before the answer
-- Let each practice use only one database connection for saves, so one stuck practice
-  cannot slow the others
+## Phase 8A: account safety
+- **Everybody:** confirm the email, reset the password, log out everywhere, delete the account
+- **Hard part:** codes that cannot be guessed, and not telling strangers who has an account
+- **Done when:** only confirmed addresses get appointment emails, and nothing personal is left of
+  a deleted account
+
+## Phase 8B: going online
+- Hosting, HTTPS, backups we have practised restoring, error alerts, load test
+- Choose an email service, set up our own domain with it (SPF, DKIM), and try real delivery
 - Check that the read-only database setting works with the hosting company's database
 - Share the "too many tries" count if there is more than one server
-- Confirm email addresses **before emails go to real people**. Until then, somebody could sign
-  up with another person's address, and BookEasy would send emails to them.
-- Choose an email service, set up our own domain with it (SPF, DKIM), and try real delivery
-- Password reset, log out everywhere, delete my account
+- Let each practice use only one database connection for saves, so one stuck practice
+  cannot slow the others
+- Compress large answers from the server
+
+## Phase 8C: phones and rules
 - iPhone and Android builds, tested on real phones
-- Hosting, HTTPS, backups we have practised restoring, error alerts, load test
 - Privacy policy and legal check
+- Share link and QR code for a practice
+- Remember an unfinished booking on the phone, in case the app closes before the answer
 
 ## Later
 Deposits, multiple branches, staff logins, web booking page, AI booking assistant.

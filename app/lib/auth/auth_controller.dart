@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../api/api_error_code.dart';
 import '../api/api_exception.dart';
 import '../api/auth_api.dart';
+import '../error_messages.dart';
 import '../logic/unexpected_errors.dart';
 import '../models/user.dart';
 import 'token_store.dart';
@@ -28,18 +29,26 @@ class AuthRestoreFailed extends AuthState {
 }
 
 class AuthSignedOut extends AuthState {
-  const AuthSignedOut({this.reason});
+  const AuthSignedOut({this.reason, this.farewell});
 
   /// Why the user was signed out, when it was not their choice.
   final ApiException? reason;
+
+  /// What the user has just done, when there is something to say about it.
+  final String? farewell;
 }
 
 class AuthSignedIn extends AuthState {
-  const AuthSignedIn(
-    this.user, {
-    required this.token,
-    this.savedOnDevice = true,
-  });
+  AuthSignedIn(this.user, {required this.token, this.savedOnDevice = true})
+    : id = Object();
+
+  AuthSignedIn._with(AuthSignedIn old, this.user)
+    : id = old.id,
+      token = old.token,
+      savedOnDevice = old.savedOnDevice;
+
+  /// The same for as long as this login lasts, also when [user] changes.
+  final Object id;
 
   final User user;
 
@@ -58,6 +67,12 @@ class AuthController extends ChangeNotifier {
 
   AuthState _state = const AuthRestoring();
   AuthState get state => _state;
+
+  /// Null when nobody is logged in.
+  User? get user => switch (_state) {
+    AuthSignedIn(:final user) => user,
+    _ => null,
+  };
 
   /// Goes up with every operation, so late answers to older ones are ignored.
   int _operation = 0;
@@ -119,6 +134,56 @@ class AuthController extends ChangeNotifier {
     () => _api.signUp(name: name, email: email, password: password, role: role),
   );
 
+  /// Throws an [ApiException] when the server refuses or cannot be reached.
+  Future<void> forgotPassword(String email) => _api.forgotPassword(email);
+
+  /// Also logs in. Throws an [ApiException] when the server refuses or cannot
+  /// be reached.
+  Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String password,
+  }) => _start(
+    () => _api.resetPassword(email: email, code: code, password: password),
+  );
+
+  Future<void> sendEmailCode() =>
+      _withSession((session) => _api.sendEmailCode(session.token));
+
+  Future<void> confirmEmail(String code) => _withSession((session) async {
+    final user = await _api.confirmEmail(session.token, code);
+    if (_isCurrent(session)) _setState(AuthSignedIn._with(session, user));
+  });
+
+  Future<void> logOutEverywhere() => _withSession((session) async {
+    await _api.logOutEverywhere(session.token);
+    if (_isCurrent(session)) {
+      await _signOut(force: true, farewell: loggedOutEverywhereMessage);
+    }
+  });
+
+  Future<void> deleteAccount(String password) => _withSession((session) async {
+    await _api.deleteAccount(session.token, password);
+    if (_isCurrent(session)) {
+      await _signOut(force: true, farewell: accountDeletedMessage);
+    }
+  });
+
+  /// Runs a request of the current login, and ends that login when the server
+  /// says so.
+  Future<void> _withSession(
+    Future<void> Function(AuthSignedIn session) request,
+  ) async {
+    final session = _state;
+    if (session is! AuthSignedIn) return;
+    try {
+      await request(session);
+    } on ApiException catch (error) {
+      await onSessionError(session, error);
+      rethrow;
+    }
+  }
+
   Future<void> _start(Future<AuthResult> Function() request) async {
     final operation = ++_operation;
     final result = await request();
@@ -168,7 +233,11 @@ class AuthController extends ChangeNotifier {
   }
 
   bool _isCurrent(AuthSignedIn session) =>
-      !_loggingOut && identical(_state, session);
+      !_loggingOut &&
+      switch (_state) {
+        AuthSignedIn(:final id) => identical(id, session.id),
+        _ => false,
+      };
 
   bool _reloadingUser = false;
 
@@ -194,7 +263,11 @@ class AuthController extends ChangeNotifier {
     }
   }
 
-  Future<bool> _signOut({required bool force, ApiException? reason}) async {
+  Future<bool> _signOut({
+    required bool force,
+    ApiException? reason,
+    String? farewell,
+  }) async {
     _operation++;
     _loggingOut = true;
     notifyListeners();
@@ -203,7 +276,9 @@ class AuthController extends ChangeNotifier {
     if (!deleted && force) _cleanUpLater();
     _loggingOut = false;
     final signedOut = deleted || force;
-    _setState(signedOut ? AuthSignedOut(reason: reason) : _state);
+    _setState(
+      signedOut ? AuthSignedOut(reason: reason, farewell: farewell) : _state,
+    );
     return signedOut;
   }
 

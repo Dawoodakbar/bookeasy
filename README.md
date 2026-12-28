@@ -3,7 +3,7 @@
 Appointment booking for dentists. One Flutter app for customers and practice owners,
 with a Node.js and PostgreSQL backend.
 
-**Working so far:** accounts, setting up a practice, finding a dentist, booking, rescheduling and cancelling, the owner's calendar with walk-in bookings, stats, and email reminders. See [the plan](docs/phases.md).
+**Working so far:** accounts (with email confirmation, password reset and deletion), setting up a practice, finding a dentist, booking, rescheduling and cancelling, the owner's calendar with walk-in bookings, stats, and email reminders. See [the plan](docs/phases.md).
 
 ## Run it
 
@@ -34,7 +34,8 @@ Keep the terminal open. Ctrl+C stops the backend and the app.
 ## Emails
 
 On your computer no email is really sent. Each one becomes a file in `backend/outbox/` that you
-can open in a mail program. To send real ones, set `SMTP_URL` and `MAIL_FROM`, as explained in
+can open in a mail program. That is also where you find the codes for confirming an email address
+or choosing a new password. To send real ones, set `SMTP_URL` and `MAIL_FROM`, as explained in
 `backend/.env.example`.
 
 ## Tests

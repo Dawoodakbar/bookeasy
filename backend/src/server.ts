@@ -51,7 +51,7 @@ try {
   process.once('SIGTERM', () => stop(0, NORMAL_STOP_MS));
 
   await server.listen(config.host, config.port, console.error);
-  stopEmails = startEmailJob({ pool, send: createMailer(config.mail) });
+  stopEmails = startEmailJob({ pool, send: createMailer(config.mail), secret: config.jwtSecret });
   console.log(`BookEasy API running at http://${config.host}:${config.port}/api`);
 } catch (err) {
   console.error(`Could not start: ${describeStartProblem(err)}`);

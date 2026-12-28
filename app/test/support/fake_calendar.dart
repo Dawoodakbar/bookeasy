@@ -33,6 +33,7 @@ class FakeCalendar {
           'email': guest == null ? appointment['customer'] : null,
           'phone': guest?['phone'],
           'isGuest': guest != null,
+          'getsEmails': guest == null && business.customersGetEmails,
         },
         'notice': appointment['notice'],
       }
@@ -43,7 +44,9 @@ class FakeCalendar {
 
   /// The owner changed something that a customer has to hear about.
   void _tell(Json appointment) {
-    if (appointment['guest'] == null && !_isPast(appointment['startsAt'])) {
+    if (appointment['guest'] == null &&
+        business.customersGetEmails &&
+        !_isPast(appointment['startsAt'])) {
       appointment['notice'] = 'waiting';
     }
   }

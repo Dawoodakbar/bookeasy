@@ -47,18 +47,23 @@ class _BookEasyAppState extends State<BookEasyApp> {
           auth: widget.auth,
           state: state,
         ),
-        AuthSignedOut(:final reason) => LogInScreen(
+        AuthSignedOut(:final reason, :final farewell) => LogInScreen(
           auth: widget.auth,
           signedOutBy: reason,
+          farewell: farewell,
         ),
         final AuthSignedIn state => switch (state.user.role) {
           // The keys give every login its own area with its own data.
           UserRole.customer => SessionArea(
-            key: ObjectKey(state),
+            key: ObjectKey(state.id),
             auth: widget.auth,
             client: widget.client,
             session: state,
-            create: (client) => CustomerData(client, now: widget.now),
+            create: (client) => CustomerData(
+              client,
+              now: widget.now,
+              isEmailConfirmed: () => widget.auth.user?.emailConfirmed ?? false,
+            ),
             home: (customer) => FindDentistScreen(
               auth: widget.auth,
               customer: customer,
@@ -66,7 +71,7 @@ class _BookEasyAppState extends State<BookEasyApp> {
             ),
           ),
           UserRole.owner => OwnerArea(
-            key: ObjectKey(state),
+            key: ObjectKey(state.id),
             auth: widget.auth,
             client: widget.client,
             session: state,

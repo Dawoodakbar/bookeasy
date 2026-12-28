@@ -9,6 +9,7 @@ class Person {
     required this.email,
     required this.phone,
     required this.isGuest,
+    required this.getsEmails,
   });
 
   factory Person._fromJson(Map<String, dynamic> json) => switch (json) {
@@ -17,8 +18,15 @@ class Person {
       'email': final String? email,
       'phone': final String? phone,
       'isGuest': final bool isGuest,
+      'getsEmails': final bool getsEmails,
     } =>
-      Person(name: name, email: email, phone: phone, isGuest: isGuest),
+      Person(
+        name: name,
+        email: email,
+        phone: phone,
+        isGuest: isGuest,
+        getsEmails: getsEmails,
+      ),
     _ => throw const FormatException('Invalid person'),
   };
 
@@ -28,6 +36,9 @@ class Person {
   final String? email;
   final String? phone;
   final bool isGuest;
+
+  /// False when BookEasy cannot tell them about changes, so the owner has to.
+  final bool getsEmails;
 }
 
 /// How telling the customer about the owner's last change by email went.

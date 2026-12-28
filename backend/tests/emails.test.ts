@@ -4,7 +4,7 @@ import { startEmailJob } from '../src/emailJob.js';
 import { queueReminders, sendNextEmail } from '../src/emails.js';
 import type { Mail, Outcome } from '../src/mailer.js';
 import {
-  addStaff, book as bookAt, everyDay, newPractice, newUser, pool, setHours, startApp, startDefaultApp, stopApps, UTC,
+  addStaff, book as bookAt, everyDay, newPractice, newUser, pool, SECRET, setHours, startApp, startDefaultApp, stopApps, UTC,
   type Api, type Practice,
 } from './testApp.js';
 import { testDatabaseUrl } from './testDatabase.js';
@@ -35,7 +35,7 @@ async function work(time = clock) {
   clock = time;
   const before = sent.length;
   await queueReminders(appPool, now());
-  while (await sendNextEmail(appPool, send, now, log));
+  while (await sendNextEmail({ pool: appPool, send, secret: SECRET, now, log }));
   return sent.slice(before);
 }
 const kinds = async (time?: string) => (await work(time)).map((mail) => mail.kind);
@@ -320,7 +320,7 @@ describe('the job', () => {
     const ids = [await book(at('12T09:00')), await book(at('12T10:00'))];
     let finish = () => {};
     outcome = () => new Promise((resolve) => (finish = () => resolve({ result: 'sent' })));
-    const stop = startEmailJob({ pool: appPool, send, log, now, everyMs: 10 });
+    const stop = startEmailJob({ pool: appPool, send, secret: SECRET, log, now, everyMs: 10 });
     for (const id of ids) await cancel(id);
     await vi.waitFor(() => expect(sent).toHaveLength(1));
     let hasStopped = false;
@@ -339,7 +339,7 @@ describe('the job', () => {
       if (++runs < 4) throw new Error('secret');
       return now();
     };
-    const stop = startEmailJob({ pool: appPool, send, log, now: clockThatFails, everyMs: 5 });
+    const stop = startEmailJob({ pool: appPool, send, secret: SECRET, log, now: clockThatFails, everyMs: 5 });
     await vi.waitFor(() => expect(sent).toHaveLength(1));
     await stop();
     expect(logs).toHaveLength(1);

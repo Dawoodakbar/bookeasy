@@ -7,7 +7,7 @@ export const ERRORS = {
   INVALID_JSON: { status: 400, message: 'The request body is not readable JSON' },
   WRONG_LOGIN: { status: 401, message: 'Wrong email or password' },
   LOGIN_REQUIRED: { status: 401, message: 'Please log in' },
-  SESSION_EXPIRED: { status: 401, message: 'You have been logged out after a while. Please log in again' },
+  SESSION_EXPIRED: { status: 401, message: 'Your login has ended. Please log in again' },
   OWNERS_ONLY: { status: 403, message: 'Only business owners can do this' },
   CUSTOMERS_ONLY: { status: 403, message: 'Only customers can do this' },
   PATH_NOT_FOUND: { status: 404, message: 'There is nothing at this address' },

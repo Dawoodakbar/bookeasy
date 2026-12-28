@@ -32,7 +32,7 @@ async function countUpcoming(db: Database, column: 'customer_id' | 'staff_id' | 
   return rows[0]!.count;
 }
 
-/** Throws 409 when this customer has enough appointments. Only call after lockCustomer. */
+/** Throws 409 when this customer has enough appointments. Only call after lockUser. */
 export async function requireRoomToBook(db: Database, customerId: string, time: Date): Promise<void> {
   if ((await countUpcoming(db, 'customer_id', customerId, time)) >= MAX_UPCOMING) {
     throw new ApiError('LIMIT_REACHED', { message: `You can have at most ${MAX_UPCOMING} upcoming appointments` });

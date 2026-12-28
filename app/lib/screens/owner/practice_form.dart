@@ -12,6 +12,7 @@ import '../../widgets/editor_screen.dart';
 import '../../widgets/form_controller.dart';
 import '../../widgets/log_out_button.dart';
 import '../../widgets/picker_field.dart';
+import '../account/account_screen.dart';
 import 'timezone_picker.dart';
 
 /// Sets up the practice after the first login, or edits it later.
@@ -94,6 +95,7 @@ class _PracticeFormState extends State<PracticeForm> {
     onSave: _save,
     actions: (busy) => switch (widget.auth) {
       final auth? => [
+        AccountButton(auth: auth, enabled: !busy),
         LogOutButton(
           auth: auth,
           inAppBar: true,

@@ -499,6 +499,7 @@ describe('database rules', () => {
     // Booking locks the customer and the practice, and staff and services are never deleted.
     'emails_check', 'emails_kind_check', 'emails_status_check', 'emails_reminder_once', // Repeats are ignored.
     'emails_appointment_id_fkey', 'emails_old_staff_id_fkey',
+    'businesses_owner_id_fkey', 'emails_code_id_fkey', 'account_codes_purpose_check', 'account_codes_user_id_fkey', 'users_deleted_is_empty',
     'appointments_request_key', 'appointments_customer_id_fkey', 'appointments_staff_id_fkey', 'appointments_service_id_fkey',
   ];
 
@@ -532,7 +533,7 @@ describe('database rules', () => {
 
   test('the account is deleted while its business is being created', async () => {
     const api = await newUser('owner');
-    const root = await withRace('INSERT INTO businesses', 'TRUNCATE users CASCADE');
+    const root = await withRace('BEGIN', 'TRUNCATE users CASCADE');
     expectError(await api('POST', '/business', dental, root), 401, 'LOGIN_REQUIRED');
   });
 

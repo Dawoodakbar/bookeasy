@@ -8,6 +8,8 @@ import '../../browse/browse_controllers.dart';
 import '../../widgets/load_view.dart';
 import '../../widgets/log_out_button.dart';
 import '../../widgets/page_widgets.dart';
+import '../account/account_screen.dart';
+import '../account/confirm_email.dart';
 import 'appointments_screen.dart';
 import 'code_screen.dart';
 import 'practice_screen.dart';
@@ -82,6 +84,7 @@ class _FindDentistScreenState extends State<FindDentistScreen> {
     appBar: AppBar(
       title: const Text('BookEasy'),
       actions: [
+        AccountButton(auth: widget.auth),
         LogOutButton(auth: widget.auth, inAppBar: true),
         const SizedBox(width: 8),
       ],
@@ -91,6 +94,7 @@ class _FindDentistScreenState extends State<FindDentistScreen> {
       children: [
         Text('Hello, ${widget.userName}'),
         const SizedBox(height: 12),
+        ConfirmEmailCard(auth: widget.auth),
         Card.outlined(
           margin: const EdgeInsets.only(bottom: 24),
           clipBehavior: Clip.antiAlias,

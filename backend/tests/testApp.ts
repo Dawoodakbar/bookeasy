@@ -107,7 +107,7 @@ export type Api = (method: string, path: string, body?: unknown, root?: string) 
 /** Adds a user directly (sign up has its own tests) and returns a function that calls the API as them. */
 export async function newUser(role: 'customer' | 'owner'): Promise<Api> {
   const { rows } = await pool.query(
-    "INSERT INTO users (name, email, password_hash, role) VALUES ('Test', $1, 'x', $2) RETURNING id",
+    "INSERT INTO users (name, email, password_hash, role, email_confirmed_at) VALUES ('Test', $1, 'x', $2, now()) RETURNING id",
     [`${randomUUID()}@example.test`, role],
   );
   const headers = { Authorization: `Bearer ${createToken(rows[0].id, SECRET)}` };

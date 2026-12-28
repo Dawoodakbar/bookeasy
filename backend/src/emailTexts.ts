@@ -1,3 +1,5 @@
+import type { CodePurpose } from './accountCodes.js';
+
 export type EmailKind = 'reminder_24h' | 'reminder_2h' | 'moved' | 'cancelled';
 
 export interface EmailFacts {
@@ -64,6 +66,39 @@ export function writeEmail(facts: EmailFacts): { subject: string; text: string }
     };
   }
 
-  const footer = ['', 'BookEasy', 'This email was sent automatically. Nobody reads the answers to it.', ''];
-  return { subject, text: [`Hello ${customer},`, '', ...lines, ...footer].join('\n') };
+  return { subject, text: [`Hello ${customer},`, '', ...lines, ...FOOTER].join('\n') };
+}
+
+const FOOTER = ['', 'BookEasy', 'This email was sent automatically. Nobody reads the answers to it.', ''];
+
+/**
+ * Never add the name of the account: anybody can sign up with any name and somebody else's
+ * address, and could write to them that way.
+ */
+export function writeCodeEmail(purpose: CodePurpose, code: string): { subject: string; text: string } {
+  const readable = `${code.slice(0, 4)} ${code.slice(4)}`;
+  const { subject, lines } = {
+    confirm_email: {
+      subject: 'Confirm your email address for BookEasy',
+      lines: [
+        'Type this code in the BookEasy app to confirm your email address:',
+        '',
+        readable,
+        '',
+        'It works for 1 hour. If you do not have a BookEasy account, you can ignore this email.',
+      ],
+    },
+    reset_password: {
+      subject: 'Choose a new password for BookEasy',
+      lines: [
+        'Type this code in the BookEasy app to choose a new password:',
+        '',
+        readable,
+        '',
+        'It works for 1 hour. If you did not ask for it, you can ignore this email, and your password stays the same.',
+        'Do not give this code to anybody. BookEasy never asks for it.',
+      ],
+    },
+  }[purpose];
+  return { subject, text: ['Hello,', '', ...lines, ...FOOTER].join('\n') };
 }

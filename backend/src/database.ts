@@ -72,7 +72,6 @@ export function isDatabaseUnavailable(err: unknown): boolean {
 export const RULE_ERRORS: Record<string, ErrorCode> = {
   users_email_unique: 'EMAIL_TAKEN',
   businesses_owner_id_key: 'BUSINESS_EXISTS',
-  businesses_owner_id_fkey: 'LOGIN_REQUIRED', // The account was just deleted.
   staff_business_id_fkey: 'BUSINESS_NOT_SET_UP',
   services_business_id_fkey: 'BUSINESS_NOT_SET_UP',
   staff_services_staff_id_fkey: 'STAFF_NOT_FOUND',
@@ -137,10 +136,11 @@ export async function lockBusiness(db: Database, businessId: string, missing: Er
 }
 
 /**
- * Makes the bookings of one customer take turns, also at different practices. Always call this
- * before lockBusiness: in the other order, two requests could wait for each other.
+ * Makes everything that one person changes take turns: bookings, also at different practices, and
+ * the account itself. Always call this before lockBusiness: in the other order, two requests
+ * could wait for each other.
  */
-export async function lockCustomer(db: Database, customerId: string) {
-  const { rowCount } = await db.query('SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE', [customerId]);
+export async function lockUser(db: Database, userId: string) {
+  const { rowCount } = await db.query('SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE', [userId]);
   if (!rowCount) throw new ApiError('LOGIN_REQUIRED');
 }

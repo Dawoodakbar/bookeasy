@@ -1,5 +1,6 @@
 import 'api/api_error_code.dart';
 import 'api/api_exception.dart';
+import 'models/user.dart';
 
 /// Every error message in the app is written here.
 
@@ -69,6 +70,11 @@ const storageReadMessage = 'We could not read your saved login on this device.';
 const loginNotSavedMessage =
     'We could not save your login on this device, so you will need to log in '
     'again next time.';
+const codeHelpMessage =
+    'It can take a minute. Look in the spam folder too. The code works for '
+    '1 hour.';
+const loggedOutEverywhereMessage = 'You are logged out on all devices.';
+const accountDeletedMessage = 'Your account is deleted.';
 const logOutFailedMessage = 'We could not log you out. Please try again.';
 const brokenPartMessage =
     'This part of the app stopped working. Please go back, or close the app '
@@ -302,6 +308,56 @@ ErrorInfo signUpError(ApiException error, {required bool triedBefore}) {
         : null,
   );
 }
+
+ErrorInfo confirmEmailError(ApiException error) => _describe(
+  error,
+  detail: error.isUncertain ? 'It is safe to try again.' : null,
+);
+
+ErrorInfo emailCodeError(ApiException error) => _describe(
+  error,
+  message: switch (error) {
+    ApiException(code: ApiErrorCode.rateLimited, :final wait?) =>
+      'We have sent you a code already. You can ask for another in '
+          '${waitText(wait.length.inSeconds)}.',
+    _ => null,
+  },
+);
+
+ErrorInfo forgotPasswordError(ApiException error) => _describe(error);
+
+ErrorInfo resetPasswordError(ApiException error) => _describe(
+  error,
+  detail: error.isUncertain
+      ? 'Your new password may already be saved. If so, you can log in with it.'
+      : null,
+  next: error.isUncertain ? NextStep.logIn : null,
+);
+
+ErrorInfo logOutEverywhereError(ApiException error) => _describe(
+  error,
+  detail: error.isUncertain
+      ? 'You may still be logged in on other devices. It is safe to try again.'
+      : null,
+);
+
+ErrorInfo deleteAccountError(ApiException error, UserRole role) => _describe(
+  error,
+  message: error.code == ApiErrorCode.hasAppointments
+      ? switch (role) {
+          UserRole.customer =>
+            'You still have upcoming appointments, so nothing was deleted. '
+                'Cancel them in My appointments, or wait until they are over.',
+          UserRole.owner =>
+            'Your practice still has upcoming appointments, so nothing was '
+                'deleted. Cancel them in the calendar, or wait until they are '
+                'over.',
+        }
+      : null,
+  detail: error.isUncertain
+      ? 'Your account may already be deleted. It is safe to try again.'
+      : null,
+);
 
 /// Null means the login saved on this device could not be read.
 ErrorInfo restoreError(ApiException? error) => error == null

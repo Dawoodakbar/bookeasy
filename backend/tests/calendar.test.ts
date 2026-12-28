@@ -208,7 +208,7 @@ describe('what the owner sees', () => {
       hasStarted: false,
       hasEnded: false,
       notice: null,
-      person: { name: 'Ali Khan', email: null, phone: '+92 (300) 123-4567', isGuest: true },
+      person: { name: 'Ali Khan', email: null, phone: '+92 (300) 123-4567', isGuest: true, getsEmails: false },
       service: { id: practice.service.id, name: 'Check-up' },
       staff: { id: practice.sara.id, name: 'Dr. Sara' },
     });
@@ -218,7 +218,7 @@ describe('what the owner sees', () => {
   test('a customer, with the email to reach them', async () => {
     const { email } = (await customer('GET', '/me')).body.user;
     const { id } = await bookAsCustomer(at('12T09:00'));
-    expect((await show(id)).person).toEqual({ name: 'Test', email, phone: null, isGuest: false });
+    expect((await show(id)).person).toEqual({ name: 'Test', email, phone: null, isGuest: false, getsEmails: true });
   });
 
   test('whether it has started and ended, to the moment', async () => {

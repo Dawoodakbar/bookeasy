@@ -27,7 +27,7 @@ describe('POST /api/auth/signup', () => {
     expect(res.status).toBe(201);
     expect(res.body).toEqual({
       token: expect.any(String),
-      user: { id: expect.stringMatching(/^[0-9a-f-]{36}$/), name: 'Sara', email: sara.email, role },
+      user: { id: expect.stringMatching(/^[0-9a-f-]{36}$/), name: 'Sara', email: sara.email, role, emailConfirmed: false },
     });
   });
 
@@ -171,7 +171,7 @@ describe('GET /api/me', () => {
 
   test('says when a real token is too old', async () => {
     const { user } = (await signup(sara)).body;
-    const token = (seconds: number) => jwt.sign({}, SECRET, { subject: user.id, issuer: 'bookeasy', expiresIn: seconds });
+    const token = (seconds: number) => jwt.sign({ version: 1 }, SECRET, { subject: user.id, issuer: 'bookeasy', expiresIn: seconds });
     expectError(await me(`Bearer ${token(-1)}`), 401, 'SESSION_EXPIRED');
     expect((await me(`Bearer ${token(60)}`)).status).toBe(200);
   });

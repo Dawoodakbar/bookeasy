@@ -63,13 +63,65 @@ class FakeBackend {
     String email = 'sara@example.com',
     String password = 'password1',
     String role = 'customer',
+    bool emailConfirmed = true,
   }) => _users[email] = {
     'id': 'id-$email',
     'name': name,
     'email': email,
     'role': role,
+    'emailConfirmed': emailConfirmed,
     'password': password,
   };
+
+  /// The one code that works.
+  static const code = '12345678';
+
+  /// What `POST /account/delete` answers, for an account that cannot go yet.
+  bool hasAppointments = false;
+
+  static http.Response _wrong(String field, String message) =>
+      error(400, 'INVALID_INPUT', message: message, fields: {field: message});
+
+  /// Account safety in docs/api.md.
+  http.Response? _account(String path, Json input, Json? user) {
+    final isRight = input['code'] == code;
+    switch (path) {
+      case '/api/auth/forgot-password':
+        return http.Response('', 204);
+      case '/api/auth/reset-password':
+        final owner = _users[input['email']];
+        if (owner == null || !isRight) return _wrong('code', 'Wrong code');
+        owner['password'] = input['password'];
+        owner['emailConfirmed'] = true;
+        return json(200, {
+          'token': tokenFor('${owner['email']}'),
+          'user': _public(owner),
+        });
+    }
+    if (!path.startsWith('/api/account/')) return null;
+    if (user == null) return error(401, 'LOGIN_REQUIRED');
+    switch (path) {
+      case '/api/account/confirm-email':
+        if (!isRight) return _wrong('code', 'Wrong code');
+        user['emailConfirmed'] = true;
+        return json(200, {'user': _public(user)});
+      case '/api/account/delete':
+        if (input['password'] != user['password']) {
+          return _wrong('password', 'This is not your password');
+        }
+        if (hasAppointments) return error(409, 'HAS_APPOINTMENTS');
+        _users.remove(user['email']);
+    }
+    return http.Response('', 204);
+  }
+
+  Json? _userOf(http.Request request) => _users.values
+      .where(
+        (user) =>
+            request.headers['Authorization'] ==
+            'Bearer ${tokenFor('${user['email']}')}',
+      )
+      .firstOrNull;
 
   static String tokenFor(String email) => 'token-$email';
 
@@ -124,6 +176,14 @@ class FakeBackend {
   }
 
   http.Response _answer(http.Request request) {
+    if (request.method == 'POST') {
+      final answer = _account(
+        request.url.path,
+        jsonDecode(request.body) as Json,
+        _userOf(request),
+      );
+      if (answer != null) return answer;
+    }
     switch ('${request.method} ${request.url.path}') {
       case 'POST /api/auth/signup':
         final body = jsonDecode(request.body) as Map<String, dynamic>;
@@ -134,6 +194,7 @@ class FakeBackend {
           email: email,
           password: body['password'] as String,
           role: body['role'] as String,
+          emailConfirmed: false,
         );
         return json(201, {
           'token': tokenFor(email),

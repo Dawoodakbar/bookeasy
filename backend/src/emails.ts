@@ -1,11 +1,12 @@
 import type { Pool } from 'pg';
+import { codeFor, type CodePurpose } from './accountCodes.js';
 import { moment, type BookedTime } from './appointmentChanges.js';
 import { inTransaction, write, type Database } from './database.js';
-import { writeEmail, type EmailFacts } from './emailTexts.js';
+import { writeCodeEmail, writeEmail, type EmailFacts } from './emailTexts.js';
 import { logLine, type Log } from './log.js';
 import type { SendMail } from './mailer.js';
 
-// Emails wait in the table `emails`. This file puts them in and takes them out.
+// Emails wait in the table `emails`. This file puts those about appointments in, and sends all.
 
 const MINUTE = "interval '1 minute'";
 /** Long enough for the slowest try. A try that takes longer has crashed. */
@@ -42,6 +43,7 @@ export async function queueCancelled(db: Database, old: BookedTime, time: Date):
   await queue(db, old, 'cancelled', known.startsAt, time);
 }
 
+/** Does nothing for a guest, or a customer who has not confirmed their email. */
 const queue = (
   db: Database,
   appointment: BookedTime,
@@ -52,8 +54,9 @@ const queue = (
 ) =>
   db.query(
     `INSERT INTO emails (appointment_id, kind, starts_at, old_starts_at, old_staff_id, created_at, next_try_at, expires_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $6,
-       least($6::timestamptz + interval '2 days', $7))`,
+     SELECT appointments.id, $2, $3, $4, $5, $6, $6, least($6::timestamptz + interval '2 days', $7)
+     FROM appointments JOIN users ON users.id = customer_id
+     WHERE appointments.id = $1 AND email_confirmed_at IS NOT NULL`,
     [
       appointment.id, kind, startsAt.toISOString(), before?.startsAt.toISOString() ?? null, before?.staffId ?? null,
       time.toISOString(), appointment.startsAt,
@@ -72,13 +75,17 @@ export const queueReminders = (pool: Pool, time: Date) =>
      FROM (VALUES ('reminder_24h', interval '24 hours', interval '12 hours'),
                   ('reminder_2h', interval '2 hours', interval '1 hour')) AS reminders (kind, before, late)
      JOIN appointments ON starts_at <= $1::timestamptz + before AND starts_at > $1::timestamptz + before - late
-     WHERE status = 'booked' AND customer_id IS NOT NULL AND time_set_at < starts_at - before
+     JOIN users ON users.id = customer_id
+     WHERE status = 'booked' AND email_confirmed_at IS NOT NULL AND time_set_at < starts_at - before
      ON CONFLICT DO NOTHING`,
     [time.toISOString()],
   );
 
-interface Claimed extends EmailFacts {
+interface Claimed extends Omit<EmailFacts, 'kind'> {
   id: string;
+  kind: EmailFacts['kind'] | CodePurpose;
+  /** Set for an email with a code. It then has no facts about an appointment. */
+  codeId: string | null;
   tries: number;
   email: string;
   wasSending: boolean;
@@ -88,17 +95,20 @@ interface Claimed extends EmailFacts {
 
 /** Any row that is due, with all that the email says as it is now. No two servers get the same one. */
 const NEXT_EMAIL = `
-  SELECT emails.id, kind, tries, users.name AS customer, users.email,
+  SELECT emails.id, kind, tries, code_id AS "codeId", users.name AS customer, users.email,
     businesses.name AS practice, address, timezone, staff.name AS staff, old_staff.name AS "oldStaff",
     ${moment.text('emails.starts_at')} AS when, ${moment.text('old_starts_at')} AS "oldWhen",
     emails.status = 'sending' AS "wasSending",
-    expires_at <= $1 AS "isExpired",
-    kind <> 'cancelled' AND (appointments.status <> 'booked' OR appointments.starts_at <> emails.starts_at) AS "isOutdated"
+    emails.expires_at <= $1 AS "isExpired",
+    code_id IS NULL AND (email_confirmed_at IS NULL OR (
+      kind <> 'cancelled' AND (appointments.status <> 'booked' OR appointments.starts_at <> emails.starts_at)
+    )) AS "isOutdated"
   FROM emails
-  JOIN appointments ON appointments.id = appointment_id
-  JOIN users ON users.id = customer_id
-  JOIN staff ON staff.id = staff_id
-  JOIN businesses ON businesses.id = staff.business_id
+  LEFT JOIN account_codes ON account_codes.id = code_id
+  LEFT JOIN appointments ON appointments.id = appointment_id
+  JOIN users ON users.id = coalesce(user_id, customer_id)
+  LEFT JOIN staff ON staff.id = staff_id
+  LEFT JOIN businesses ON businesses.id = staff.business_id
   LEFT JOIN staff old_staff ON old_staff.id = old_staff_id
   WHERE emails.status IN ('waiting', 'sending') AND next_try_at <= $1
   ORDER BY next_try_at, emails.id
@@ -106,15 +116,31 @@ const NEXT_EMAIL = `
 
 const isReminder = ({ kind }: Claimed) => kind === 'reminder_24h' || kind === 'reminder_2h';
 
+function contentOf(claimed: Claimed, secret: string) {
+  const { kind, codeId, customer: name, email: address } = claimed;
+  return codeId === null
+    ? { to: { name, address }, ...writeEmail(claimed as EmailFacts) }
+    : { to: { name: '', address }, ...writeCodeEmail(kind as CodePurpose, codeFor(secret, codeId)) };
+}
+
+export interface EmailWork {
+  pool: Pool;
+  send: SendMail;
+  /** For the codes. */
+  secret: string;
+  now: () => Date;
+  log: Log;
+}
+
 /**
  * Sends one email that is due. Returns false when there is none, or when the mail server has
  * trouble, so that nobody keeps asking it.
  *
  * It is marked as "sending" before it is sent. If the server crashes in between, nobody knows
  * whether it went out. A reminder is then given up, because it must never come twice. An email
- * about a change is sent again, because not knowing is worse than hearing it twice.
+ * about a change or with a code is sent again, because missing it is worse than getting it twice.
  */
-export async function sendNextEmail(pool: Pool, send: SendMail, now: () => Date, log: Log): Promise<boolean> {
+export async function sendNextEmail({ pool, send, secret, now, log }: EmailWork): Promise<boolean> {
   const time = now().toISOString();
   const claimed = await inTransaction(pool, async (db) => {
     const { rows } = await db.query<Claimed>(NEXT_EMAIL, [time]);
@@ -138,8 +164,8 @@ export async function sendNextEmail(pool: Pool, send: SendMail, now: () => Date,
   if (claimed === null) return false;
   if (claimed === 'skipped') return true;
 
-  const { id, kind, tries, customer: name, email: address } = claimed;
-  const outcome = await send({ id, kind, to: { name, address }, ...writeEmail(claimed) });
+  const { id, kind, tries } = claimed;
+  const outcome = await send({ id, kind, ...contentOf(claimed, secret) });
   const isOver = outcome.result === 'refused' || (outcome.result === 'unsure' && isReminder(claimed));
   const status = outcome.result === 'sent' ? 'sent' : isOver ? 'failed' : 'waiting';
   await write(

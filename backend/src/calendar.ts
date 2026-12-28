@@ -33,7 +33,7 @@ interface OwnerAppointment extends BookedTime {
   timezone: string;
   hasStarted: boolean;
   hasEnded: boolean;
-  person: { name: string; email: string | null; phone: string | null; isGuest: boolean };
+  person: { name: string; email: string | null; phone: string | null; isGuest: boolean; getsEmails: boolean };
   /** The email about the owner's last change. */
   notice: 'waiting' | 'sent' | 'failed' | null;
 }
@@ -198,7 +198,7 @@ const APPOINTMENTS = `
     starts_at <= $2::timestamptz AS "hasStarted", ends_at <= $2::timestamptz AS "hasEnded",
     json_build_object(
       'name', coalesce(users.name, guest_name), 'email', users.email, 'phone', guest_phone,
-      'isGuest', users.id IS NULL
+      'isGuest', users.id IS NULL, 'getsEmails', email_confirmed_at IS NOT NULL
     ) AS person, ${NOTICE} AS notice
   FROM ${APPOINTMENT_TABLES}
   LEFT JOIN users ON users.id = customer_id

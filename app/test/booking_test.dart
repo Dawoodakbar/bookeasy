@@ -302,6 +302,15 @@ void main() {
       expect(sent('POST'), hasLength(1));
     });
 
+    testWidgets('promises no reminder to an unconfirmed email', (tester) async {
+      backend.addUser(emailConfirmed: false);
+      await start(tester);
+      await choose(tester);
+      await book(tester);
+      expect(find.textContaining('We will remind you'), findsNothing);
+      expect(find.textContaining('confirm your email first'), findsOneWidget);
+    });
+
     testWidgets('exactly 24 hours before gives no warning', (tester) async {
       practice.now = DateTime.utc(2027, 1, 6, 4);
       await start(tester);

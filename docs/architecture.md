@@ -109,7 +109,9 @@ users 1---1 businesses 1---many staff many---many services
 | One app for both roles | One codebase to build and learn | The API must check roles strictly |
 | PostgreSQL | It can refuse overlapping bookings by itself | Must be installed and backed up |
 | Database makes the final decision on bookings | Two people can tap at the same moment | The API must translate the error |
-| Login token, valid 7 days | Simple, and works with several servers | Logging out does not cancel it on the server yet (Phase 8) |
+| Login token, valid 7 days, with a number that must match the account | Simple, works with several servers, and raising the number logs out all devices | Logging out on one device only forgets the token there |
+| Codes in emails, not links | The app needs no website address to open | People have to type 8 digits |
+| Deleted accounts are emptied, not removed | The other side keeps correct history and stats | Every query must expect a customer without an email |
 | Archive instead of delete | Keeps history and stats correct | Every list must leave out archived items |
 | Emails wait in a table first | A mail server that is off never stops a booking, and no email is lost or sent twice | They go out a few seconds later |
 | The email job runs inside the API server | Nothing extra to start or watch; several servers share the work | A very busy server would want it separate |
@@ -117,7 +119,7 @@ users 1---1 businesses 1---many staff many---many services
 
 ## 8. Safety
 
-- Passwords are stored as Argon2id hashes, never as text.
+- Passwords are stored as Argon2id hashes, never as text. Codes from emails are not stored.
 - Every request checks both the role and who owns the data.
 - Someone else's data gives 404, so IDs reveal nothing.
 - Dental appointments can count as health information. Before real patients use

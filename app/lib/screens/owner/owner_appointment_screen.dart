@@ -116,7 +116,7 @@ class _OwnerAppointmentScreenState extends State<OwnerAppointmentScreen>
     final isEmailed = _appointment.value?.notice != null;
     // Without an email, a customer has nothing to hear: it is back at the
     // time they know, or they are standing at the desk.
-    final hint = isEmailed || person.isGuest
+    final hint = isEmailed || !person.getsEmails
         ? ' ${tellHint(person, isEmailed: isEmailed)}'
         : '';
     _say('The appointment was moved.$hint');
@@ -125,7 +125,7 @@ class _OwnerAppointmentScreenState extends State<OwnerAppointmentScreen>
   Future<void> _cancel(OwnerAppointment appointment) async {
     setState(() => _error = null);
     final person = appointment.person;
-    final isEmailed = !person.isGuest && !appointment.hasStarted;
+    final isEmailed = person.getsEmails && !appointment.hasStarted;
     final cancelled = await confirmRemove(
       context,
       title: 'Cancel this appointment?',

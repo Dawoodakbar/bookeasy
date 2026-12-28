@@ -6,6 +6,7 @@ class User {
     required this.name,
     required this.email,
     required this.role,
+    required this.emailConfirmed,
   });
 
   /// Throws a [FormatException] when the data does not match docs/api.md.
@@ -15,6 +16,7 @@ class User {
       'name': final String name,
       'email': final String email,
       'role': final String role,
+      'emailConfirmed': final bool emailConfirmed,
     } =>
       User(
         id: id,
@@ -23,6 +25,7 @@ class User {
         role:
             UserRole.values.asNameMap()[role] ??
             (throw FormatException('Unknown role: $role')),
+        emailConfirmed: emailConfirmed,
       ),
     _ => throw const FormatException('Invalid user'),
   };
@@ -31,4 +34,7 @@ class User {
   final String name;
   final String email;
   final UserRole role;
+
+  /// Only confirmed addresses get emails about appointments.
+  final bool emailConfirmed;
 }
