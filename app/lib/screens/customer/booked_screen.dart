@@ -20,6 +20,19 @@ class BookedScreen extends StatelessWidget {
   /// As it is now: after a lost answer it may have been changed since.
   final Appointment appointment;
 
+  /// Which reminders the server still sends.
+  String? get _reminders {
+    if (appointment.status != AppointmentStatus.booked) return null;
+    final left = appointment.startsAt.difference(customer.now());
+    if (left > const Duration(hours: 24)) {
+      return 'We will remind you by email 24 hours and 2 hours before.';
+    }
+    if (left > const Duration(hours: 2)) {
+      return 'We will remind you by email 2 hours before.';
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final status = statusLabel(appointment, customer.now());
@@ -43,6 +56,10 @@ class BookedScreen extends StatelessWidget {
             const SizedBox(height: 16),
           ],
           DetailsList(appointmentDetails(context, appointment)),
+          if (_reminders case final text?) ...[
+            const SizedBox(height: 16),
+            Text(text),
+          ],
           const SizedBox(height: 16),
           FilledButton(
             onPressed: () => Navigator.pushReplacement(

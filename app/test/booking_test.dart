@@ -251,6 +251,10 @@ void main() {
         find.text('Wed 6 Jan 2027, 9:00 AM (24 hours before the start)'),
         findsOneWidget,
       );
+      expect(
+        find.text('We will remind you by email 24 hours and 2 hours before.'),
+        findsOneWidget,
+      );
       await back(tester);
       expect(find.text('Find a dentist'), findsOneWidget);
 
@@ -305,6 +309,10 @@ void main() {
       await book(tester);
       expect(find.text('Your appointment is booked'), findsOneWidget);
       expect(find.text('It cannot be changed in the app'), findsNothing);
+      expect(
+        find.text('We will remind you by email 2 hours before.'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a lost answer may be booked, and trying again is safe', (

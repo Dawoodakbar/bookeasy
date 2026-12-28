@@ -497,6 +497,8 @@ describe('database rules', () => {
     'time_off_check',
     'appointments_status_check', 'appointments_check', 'appointments_check1', 'appointments_price_cents_check',
     // Booking locks the customer and the practice, and staff and services are never deleted.
+    'emails_check', 'emails_kind_check', 'emails_status_check', 'emails_reminder_once', // Repeats are ignored.
+    'emails_appointment_id_fkey', 'emails_old_staff_id_fkey',
     'appointments_request_key', 'appointments_customer_id_fkey', 'appointments_staff_id_fkey', 'appointments_service_id_fkey',
   ];
 

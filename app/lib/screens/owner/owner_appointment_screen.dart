@@ -111,21 +111,29 @@ class _OwnerAppointmentScreenState extends State<OwnerAppointmentScreen>
         },
       ),
     );
-    if (moved && mounted) {
-      _say('The appointment was moved. ${contactHint(appointment.person)}');
-    }
+    if (!moved || !mounted) return;
+    final person = appointment.person;
+    final isEmailed = _appointment.value?.notice != null;
+    // Without an email, a customer has nothing to hear: it is back at the
+    // time they know, or they are standing at the desk.
+    final hint = isEmailed || person.isGuest
+        ? ' ${tellHint(person, isEmailed: isEmailed)}'
+        : '';
+    _say('The appointment was moved.$hint');
   }
 
   Future<void> _cancel(OwnerAppointment appointment) async {
     setState(() => _error = null);
+    final person = appointment.person;
+    final isEmailed = !person.isGuest && !appointment.hasStarted;
     final cancelled = await confirmRemove(
       context,
       title: 'Cancel this appointment?',
       message:
-          '${appointment.person.name}, ${appointment.service.name}, '
+          '${person.name}, ${appointment.service.name}, '
           '${whenLabel(context, appointment)}. This cannot be undone, and '
           'someone else can then book this time.\n\n'
-          '${contactHint(appointment.person)}',
+          '${tellHint(person, isEmailed: isEmailed)}',
       remove: _appointment.cancel,
       describe: (error) => cancelError(error, byOwner: true),
       keepLabel: 'Keep it',
@@ -175,8 +183,20 @@ class _OwnerAppointmentScreenState extends State<OwnerAppointmentScreen>
         ),
         ('With', appointment.staff.name),
         ('Booked by', person.isGuest ? 'You' : 'The customer, in the app'),
+        if (appointment.notice case final notice?)
+          ('Customer told', noticeLabel(notice)),
       ]),
       const SizedBox(height: 16),
+      if (appointment.notice == Notice.failed) ...[
+        HintCard(
+          icon: Icons.unsubscribe_outlined,
+          title: '${person.name} may not know about your change',
+          message:
+              'The email could not be sent. The address may be wrong. Please '
+              'tell them another way if you can.',
+        ),
+        const SizedBox(height: 16),
+      ],
       if (_error case final error?) ...[
         ErrorBanner(error),
         const SizedBox(height: 16),

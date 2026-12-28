@@ -17,6 +17,7 @@ import {
 import { currentBusiness } from './currentBusiness.js';
 import { changeBusiness, type Database } from './database.js';
 import { addDays, calendarDate, dateIn, dateMs } from './dates.js';
+import { NOTICE, queueCancelled, queueMoved } from './emails.js';
 import { ApiError } from './errors.js';
 import { checkDates, findOffer, listOpenSlots, localDays, pickStaff, slotsQuery } from './openSlots.js';
 import { SLOT_STEP_MS } from './slots.js';
@@ -33,6 +34,8 @@ interface OwnerAppointment extends BookedTime {
   hasStarted: boolean;
   hasEnded: boolean;
   person: { name: string; email: string | null; phone: string | null; isGuest: boolean };
+  /** The email about the owner's last change. */
+  notice: 'waiting' | 'sent' | 'failed' | null;
 }
 
 /** Somebody at the desk can still get the quarter of an hour that has just begun. */
@@ -96,7 +99,7 @@ export function calendarRoutes(pool: Pool, now: () => Date): Router {
       requireSameOffer(offer, input);
       const staffId = await pickStaff(db, { ...offer, graceMs }, input.startsAt, time);
       const guest = { name: input.guestName, phone: input.guestPhone };
-      const id = await insertAppointment(db, offer, { ...input, customerId: null, guest, staffId });
+      const id = await insertAppointment(db, offer, { ...input, customerId: null, guest, staffId, time });
       return { status: 201, appointment: await findOne(db, practiceId, id, time) };
     });
     res.status(status).json({ appointment });
@@ -128,24 +131,28 @@ export function calendarRoutes(pool: Pool, now: () => Date): Router {
   router.put('/appointments/:id', async (req, res) => {
     const id = pathId(req.params.id, 'APPOINTMENT_NOT_FOUND');
     const to = await parseInput(moveBody, req.body);
-    const appointment = await change(res, id, (db, old, time) =>
-      moveAppointment(db, old, {
+    const appointment = await change(res, id, async (db, old, time) => {
+      await moveAppointment(db, old, {
         practiceId: businessId(res),
         to,
         time,
         graceMs,
         requireChangeable: () => requireBooked(old),
-      }),
-    );
+      });
+      const moved = await findOne(db, businessId(res), id, time);
+      const isSame = moved.startsAt === old.startsAt && moved.staff.id === old.staff.id;
+      if (!isSame && !old.person.isGuest) await queueMoved(db, old, moved, time);
+    });
     res.json({ appointment });
   });
 
   router.post('/appointments/:id/cancel', async (req, res) => {
     const id = pathId(req.params.id, 'APPOINTMENT_NOT_FOUND');
-    const appointment = await change(res, id, async (db, old) => {
+    const appointment = await change(res, id, async (db, old, time) => {
       if (old.status === 'cancelled') return;
       requireBooked(old);
       await setStatus(db, id, 'cancelled');
+      if (!old.person.isGuest) await queueCancelled(db, old, time);
     });
     res.json({ appointment });
   });
@@ -192,7 +199,7 @@ const APPOINTMENTS = `
     json_build_object(
       'name', coalesce(users.name, guest_name), 'email', users.email, 'phone', guest_phone,
       'isGuest', users.id IS NULL
-    ) AS person
+    ) AS person, ${NOTICE} AS notice
   FROM ${APPOINTMENT_TABLES}
   LEFT JOIN users ON users.id = customer_id
   WHERE businesses.id = $1`;

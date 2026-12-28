@@ -56,18 +56,20 @@ interface NewAppointment {
   serviceId: string;
   staffId: string;
   startsAt: Date;
+  /** Now. */
+  time: Date;
 }
 
 /** Saves it with the length and price of the offer, and returns its ID. */
 export async function insertAppointment(db: Database, offer: Agreed, appointment: NewAppointment): Promise<string> {
-  const { customerId, guest, requestId, staffId, serviceId, startsAt } = appointment;
+  const { customerId, guest, requestId, staffId, serviceId, startsAt, time } = appointment;
   const { rows } = await db.query<{ id: string }>(
     `INSERT INTO appointments (customer_id, guest_name, guest_phone, request_id, staff_id, service_id,
-       starts_at, ends_at, price_cents, currency)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $7::timestamptz + $8 * interval '1 minute', $9, $10) RETURNING id`,
+       starts_at, ends_at, price_cents, currency, time_set_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $7::timestamptz + $8 * interval '1 minute', $9, $10, $11) RETURNING id`,
     [
       customerId, guest?.name ?? null, guest?.phone ?? null, requestId, staffId, serviceId,
-      startsAt.toISOString(), offer.durationMin, offer.priceCents, offer.currency,
+      startsAt.toISOString(), offer.durationMin, offer.priceCents, offer.currency, time.toISOString(),
     ],
   );
   return rows[0]!.id;
@@ -98,9 +100,10 @@ export async function moveAppointment(db: Database, old: BookedTime, move: Move)
   const moves = { ...(await findMoves(db, practiceId, old, to.staffId)), graceMs };
   const staffId = await pickStaff(db, moves, to.startsAt, time, old.staff.id);
   await db.query(
-    `UPDATE appointments SET staff_id = $2, starts_at = $3, ends_at = $3::timestamptz + (ends_at - starts_at)
+    `UPDATE appointments SET staff_id = $2, starts_at = $3, ends_at = $3::timestamptz + (ends_at - starts_at),
+       time_set_at = $4
      WHERE id = $1`,
-    [old.id, staffId, to.startsAt.toISOString()],
+    [old.id, staffId, to.startsAt.toISOString(), time.toISOString()],
   );
 }
 
@@ -110,11 +113,13 @@ export const setStatus = (db: Database, id: string, status: Status) =>
 const utc = (moment: string) => `to_char((${moment}) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
 const local = (moment: string, format: string) => `to_char((${moment}) AT TIME ZONE timezone, '${format}')`;
 
-/** SQL for one moment as the API writes it: in UTC, and the date and time on the practice's clock. */
+/** SQL for one moment as the API writes it: in UTC, and the rest on the practice's clock. */
 export const moment = {
   utc,
   date: (sql: string) => local(sql, 'YYYY-MM-DD'),
   time: (sql: string) => local(sql, 'HH24:MI'),
+  /** For people to read. */
+  text: (sql: string) => local(sql, 'FMDy FMDD FMMonth YYYY, FMHH12:MI AM'),
 };
 
 /** The columns that customers and owners both see. Use them with APPOINTMENT_TABLES. */

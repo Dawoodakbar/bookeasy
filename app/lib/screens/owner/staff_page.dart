@@ -91,8 +91,8 @@ class _StaffPageState extends State<StaffPage> {
         content: Text(
           '${added.label} is saved, and nobody can book these days any more. '
           'Appointments that were already booked on these days are not '
-          'cancelled. You can move or cancel them in the calendar. Please tell '
-          'those patients about it.',
+          'cancelled. You can move or cancel them in the calendar. BookEasy '
+          'then tells customers by email. Please tell guests yourself.',
         ),
         actions: [
           TextButton(

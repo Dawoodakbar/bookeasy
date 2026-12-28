@@ -47,21 +47,20 @@ what is missing if customers cannot find them yet. Slots open 90 days ahead.
   book for the family.
 - A staff member or service with upcoming appointments cannot be removed. New days off or
   hours do not cancel existing appointments; the app warns the owner about days off.
-- Reminders go out 24 hours and 2 hours before.
+- Reminders go out by email, 24 hours and 2 hours before. Never twice, and never after
+  cancelling. Guests have no email address, so they get none.
+- Customers get an email when the owner moves or cancels their appointment.
 - Owners can only access their own business's data. Customers can only access
   their own appointments.
 - Days off are whole days in version 1.
 - Walk-ins have no customer account: they need a guest name; phone is optional.
 
 - Owners can cancel or reschedule at any time. They see the customer's name and email, and
-  must contact them themselves until reminders are built.
+  whether the email about the change was sent. They must contact guests themselves.
 - Owners can add someone from up to 15 minutes ago, for a person at the desk.
 - Completed or no-show can be set once the appointment has started, and undone.
 - Stats leave cancelled appointments out of the bookings and show them apart. The share of
   no-shows is only of visits that were marked completed or no-show.
-
-## Assumptions to confirm
-- How reminders are sent (email, push or SMS) is undecided. Build them last.
 
 ## Later
 Share link and QR code (needs a website address, Phase 8), deposits, multiple branches, web booking page, AI booking assistant.

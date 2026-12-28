@@ -278,13 +278,15 @@ appointment of another practice gives 404 `APPOINTMENT_NOT_FOUND`.
   "date": "2027-01-12", "startTime": "09:00", "endTime": "10:00", "durationMin": 60,
   "priceCents": 500000, "currency": "PKR", "timezone": "Asia/Karachi",
   "hasStarted": false, "hasEnded": false,
-  "person": { "name": "...", "email": "...", "phone": null, "isGuest": false },
+  "person": { "name": "...", "email": "...", "phone": null, "isGuest": false }, "notice": null,
   "service": { "id": "...", "name": "..." }, "staff": { "id": "...", "name": "..." } }
 ```
 
 - `person` is the customer's account name and email, or the guest's name and phone. What is
   not known is `null`.
 - `hasStarted` and `hasEnded` are judged by the server's clock.
+- `notice` is how telling the customer about the owner's last move or cancellation went:
+  `waiting`, `sent`, `failed`, or `null` when there is nothing to tell. See Feature 7.
 
 Week:
 - `date` is any date from 2000 to 2100, by default today at the practice. The answer has the
@@ -312,8 +314,8 @@ Completed or no-show:
 - A cancelled one gives `APPOINTMENT_CLOSED`. One that has not started gives `TOO_EARLY`.
 - The time stays taken, whatever the status, unless it is cancelled.
 
-Nobody is told about any of these changes yet; that is Feature 7. A customer sees them in
-their own list, so the app asks the owner to contact them.
+Customers get an email when the owner moves or cancels; see Feature 7. Guests have no email
+address, so the app asks the owner to contact them.
 
 ## Feature 6: stats
 Owners only, under `/business`, so the rules of Feature 2 hold.
@@ -344,5 +346,30 @@ Owners only, under `/business`, so the rules of Feature 2 hold.
 - The app works out the share of no-shows as `noShow / (completed + noShow)`, because nobody
   knows yet about the others.
 
-## Later features (add full details before building each one)
-7. **Reminders**
+## Feature 7: emails
+The server sends these by itself, in English. There are no new paths. Only customers get them,
+never guests or owners.
+
+| Email | When |
+|---|---|
+| Reminder | 24 hours before the start, and again 2 hours before |
+| Moved | the owner chose another time or staff member |
+| Cancelled | the owner cancelled |
+
+- Reminders are for appointments that are `booked`. There is none if that time was only chosen
+  after the moment of the reminder: whoever books for this afternoon gets no reminder at once.
+- The same reminder never goes out twice for the same start. After a move, the new time gets
+  its own reminders. After trouble, reminders still go out up to 12 hours late (the first) or
+  1 hour late (the second).
+- Customers are not told about their own changes, nor about a time that has already begun.
+- Changes that follow each other before the email is out become one email, which starts from
+  what the customer knew. If nothing changed in the end, there is none.
+- Saving a change never waits for the mail server. The email is saved with it, and usually
+  goes out within 15 seconds. When the mail server has trouble the server tries again after
+  1, 2, 4... at most 30 minutes, for 2 days or until the appointment starts.
+- `sent` means that the mail server took it. That is no proof that it arrived or was read.
+- If the connection breaks while an email is handed over, nobody knows whether it went out.
+  A reminder is then not repeated. An email about a change is, because missing it is worse.
+- Emails are less private than the app, so they do not name the service. They have the name,
+  time, staff member, and the practice's name and address.
+- The log has the email's ID and error codes, and never names, addresses or texts.

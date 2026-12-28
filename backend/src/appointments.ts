@@ -70,7 +70,7 @@ export function appointmentRoutes(pool: Pool, now: () => Date): Router {
       requireSameOffer(offer, input);
       await requireRoomToBook(db, customerId, time);
       const staffId = await pickStaff(db, offer, input.startsAt, time);
-      const id = await insertAppointment(db, offer, { ...input, customerId, staffId });
+      const id = await insertAppointment(db, offer, { ...input, customerId, staffId, time });
       return { status: 201, appointment: await findAppointment(db, customerId, id, time) };
     });
     res.status(status).json({ appointment });

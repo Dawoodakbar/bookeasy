@@ -2,8 +2,10 @@ import type { Pool } from 'pg';
 import { createApp } from './app.js';
 import { ConfigError, loadEnvFile, readConfig } from './config.js';
 import { createPool, isDatabaseUnavailable } from './database.js';
+import { startEmailJob } from './emailJob.js';
 import { createHttpServer } from './httpServer.js';
 import { describeCause, logLine } from './log.js';
+import { createMailer } from './mailer.js';
 import { pendingMigrations } from './migrations.js';
 import { describeStartProblem } from './startProblem.js';
 import { CRASH_STOP_MS, HEALTH_LIMITS, NORMAL_STOP_MS } from './timeouts.js';
@@ -31,18 +33,25 @@ try {
   }
   await checkDatabase(pool);
 
+  let stopEmails = async () => {};
   const server = createHttpServer(createApp({ ...config, pool, healthPool }));
   stop = (exitCode, limitMs) => {
     process.exitCode ||= exitCode;
     stop = (laterCode) => {
       process.exitCode ||= laterCode;
     };
-    void server.stop(limitMs, () => Promise.all([pool.end(), healthPool.end()])).then(() => process.exit());
+    const emailsDone = stopEmails();
+    const cleanUp = async () => {
+      await emailsDone;
+      await Promise.all([pool.end(), healthPool.end()]);
+    };
+    void server.stop(limitMs, cleanUp).then(() => process.exit());
   };
   process.once('SIGINT', () => stop(0, NORMAL_STOP_MS));
   process.once('SIGTERM', () => stop(0, NORMAL_STOP_MS));
 
   await server.listen(config.host, config.port, console.error);
+  stopEmails = startEmailJob({ pool, send: createMailer(config.mail) });
   console.log(`BookEasy API running at http://${config.host}:${config.port}/api`);
 } catch (err) {
   console.error(`Could not start: ${describeStartProblem(err)}`);

@@ -532,3 +532,62 @@ straight from the database. With 20,000 visits in a year, the answer took 0.03 s
 - No money and no stats for each staff member. The spec does not ask for them.
 - "Busiest" is about the number of bookings, not how long they take
 - Not tried on a real phone
+
+## Phase 7: email reminders (28 December 2026)
+
+### What's done
+- Customers get a reminder by email 24 hours before their appointment, and again 2 hours before
+- They get an email when the owner moves or cancels it
+- Owners see on the appointment whether that email is on its way, was sent, or failed
+- While we develop, nothing is really sent: each email becomes a file in `backend/outbox/`
+
+### How it was built
+1. The rules went into `api.md` and `spec.md`.
+2. Then the server with its tests, and then the app with its tests.
+3. The code was read again by the same Claude that wrote it. The separate reviewer agent
+   was not used this time.
+4. Tested on the real server: the emails were made as files and read, and the owner's page was
+   tried on the iPhone simulator.
+
+### Code patterns in the backend
+
+**1. A waiting list in the database.** Moving an appointment also saves a row in the table
+`emails`, in the same transaction. So there is never a change without its email, or an email
+about a change that was not saved. If the mail server is off, the row just waits.
+
+**2. The database stops double reminders.** A reminder is unique for one appointment, one kind
+and one start time. The job may try to add it a hundred times; it is there once.
+
+**3. Only one server takes each email.** `FOR UPDATE SKIP LOCKED` means: take the next one that
+nobody else is holding. So more servers can share the work later.
+
+**4. Decide what happens when nobody knows.** If the connection breaks while an email is handed
+over, it may or may not have gone out. A reminder is then dropped, because it must never come
+twice. News about a change is sent again, because missing it is worse.
+
+**5. Look again just before sending.** The job checks that the appointment is still booked at that
+time. If not, the reminder is thrown away.
+
+### Code patterns in the app
+
+**1. The server says what happened.** The app does not guess that an email was sent. It shows
+`notice`, which comes from the waiting list.
+
+### Problems and fixes
+| Problem | Fix |
+|---|---|
+| The mail library does not say if a connection broke before or after the email was handed over | We notice whether it had started reading the text |
+| Two quick moves would give two emails | They become one, which starts from the time the customer knew |
+| Booking for this afternoon would give a reminder at once | The appointment remembers when its time was chosen |
+| Installing the library removed other systems' parts from the lock file (a known npm bug) | The old lock file was put back, with only the new library added |
+
+### Test results
+Backend 525 of 525, app 431 of 431. The tests include a small fake mail server that refuses,
+hangs up, and is too busy. Five jobs at the same time sent six reminders, each once.
+
+### What's left
+- No email has gone through a real email service yet. That needs an account and a domain (Phase 8).
+- Email addresses are not confirmed yet. Do that before real people get emails (Phase 8).
+- The first reminder comes when changing in the app has just closed, because both are 24 hours
+- "Sent" means that the mail server took it, not that somebody read it
+- Guests get nothing. Emails are only in English, and cannot be turned off.

@@ -34,10 +34,18 @@ class FakeCalendar {
           'phone': guest?['phone'],
           'isGuest': guest != null,
         },
+        'notice': appointment['notice'],
       }
       ..remove('customer')
       ..remove('guest')
       ..remove('requestId');
+  }
+
+  /// The owner changed something that a customer has to hear about.
+  void _tell(Json appointment) {
+    if (appointment['guest'] == null && !_isPast(appointment['startsAt'])) {
+      appointment['notice'] = 'waiting';
+    }
   }
 
   http.Response _answer(Json appointment, [int status = 200]) =>
@@ -71,6 +79,7 @@ class FakeCalendar {
               }, moving: appointment);
       case ('POST', ['cancel']):
         if (status != 'booked' && status != 'cancelled') return closed;
+        if (status == 'booked') _tell(appointment);
         appointment['status'] = 'cancelled';
         return _answer(appointment);
       case ('PUT', ['status']):
@@ -90,6 +99,7 @@ class FakeCalendar {
         );
         if (free == null) return _error(409, 'SLOT_TAKEN');
         appointment.addAll(free);
+        _tell(appointment);
         return _answer(appointment);
     }
     return _error(404, 'PATH_NOT_FOUND');

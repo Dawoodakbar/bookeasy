@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import type { MailSettings } from './mailer.js';
 
 const envFile = join(import.meta.dirname, '..', '.env');
 
@@ -45,7 +46,25 @@ export function readConfig(env: Env) {
     practiceRateLimit: readInteger(env, 'PRACTICE_RATE_LIMIT', 120, 1, 1_000_000),
     trustProxyHops: readInteger(env, 'TRUST_PROXY_HOPS', 0, 0, 10),
     allowLocalOrigins: env.NODE_ENV !== 'production',
+    mail: readMailSettings(env),
   };
+}
+
+function readMailSettings(env: Env): MailSettings {
+  const folder = env.MAIL_FOLDER || join(import.meta.dirname, '..', 'outbox');
+  if (!env.SMTP_URL) {
+    // Otherwise real customers would wait for emails that only end up in a folder.
+    if (env.NODE_ENV === 'production') throw new ConfigError('SMTP_URL is missing. Emails cannot be sent without it.');
+    return { smtpUrl: null, from: env.MAIL_FROM || 'BookEasy <bookeasy@localhost>', folder };
+  }
+  // Never show the address itself: it contains a password.
+  if (!/^smtps?:$/.test(URL.parse(env.SMTP_URL)?.protocol ?? '')) {
+    throw new ConfigError('SMTP_URL is not an smtp:// or smtps:// address. Correct it in backend/.env (see .env.example).');
+  }
+  if (!/^([^<>@]*<[^<>@\s]+@[^<>@\s]+>|[^<>@\s]+@[^<>@\s]+)$/.test(env.MAIL_FROM ?? '')) {
+    throw new ConfigError('MAIL_FROM must be the address that sends, like: BookEasy <hello@example.com>');
+  }
+  return { smtpUrl: env.SMTP_URL, from: env.MAIL_FROM!, folder };
 }
 
 function readInteger(env: Env, name: string, fallback: number, min: number, max: number): number {

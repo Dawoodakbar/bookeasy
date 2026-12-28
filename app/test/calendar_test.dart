@@ -364,7 +364,7 @@ void main() {
       await tapText(tester, 'Move appointment');
       expect(appointment['startTime'], '15:00');
       expect(
-        find.textContaining('please tell Omar yourself: 0300 1234567'),
+        find.textContaining('please do it yourself: 0300 1234567'),
         findsOneWidget,
       );
       expect(find.textContaining('3:00 PM to 3:30 PM'), findsOneWidget);
@@ -377,10 +377,63 @@ void main() {
       await start(tester);
       await tapOn(tester, person('Omar'));
       await tapText(tester, 'Cancel appointment');
+      expect(find.textContaining('BookEasy cannot tell Omar'), findsOneWidget);
+    });
+  });
+
+  group('telling the customer', () {
+    testWidgets('BookEasy does it after a move', (tester) async {
+      final appointment = add(time: '12:00', guest: null);
+      await start(tester);
+      await tapOn(tester, person('\nSara'));
+      expect(find.text('Customer told'), findsNothing);
+      await tapText(tester, 'Reschedule');
+      await tapText(tester, '3:00 PM');
+      await tapText(tester, 'Move appointment');
       expect(
-        find.textContaining('there is no phone number or email for Omar'),
+        find.text(
+          'The appointment was moved. BookEasy will tell Sara by email.',
+        ),
         findsOneWidget,
       );
+      expect(find.textContaining('is on its way'), findsOneWidget);
+      // The page notices by itself that it went out.
+      appointment['notice'] = 'sent';
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('Email about your change was sent'), findsOneWidget);
+    });
+
+    testWidgets('BookEasy does it after cancelling', (tester) async {
+      add(guest: null);
+      await start(tester);
+      await tapOn(tester, person('\nSara'));
+      await tapText(tester, 'Cancel appointment');
+      expect(
+        find.textContaining('BookEasy will tell Sara by email.'),
+        findsOneWidget,
+      );
+      await tapOn(tester, find.text('Cancel appointment').last);
+      expect(find.textContaining('is on its way'), findsOneWidget);
+    });
+
+    testWidgets('not about a visit that has begun', (tester) async {
+      add(time: '10:00', guest: null);
+      await start(tester);
+      await tapOn(tester, person('\nSara'));
+      await tapText(tester, 'Cancel appointment');
+      expect(
+        find.textContaining('please do it yourself: sara@example.com'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the owner sees that an email failed', (tester) async {
+      add(guest: null, status: 'cancelled')['notice'] = 'failed';
+      await start(tester);
+      await tapOn(tester, person('\nSara'));
+      expect(find.textContaining('could not be sent'), findsNWidgets(2));
+      expect(find.textContaining('may not know'), findsOneWidget);
     });
   });
 

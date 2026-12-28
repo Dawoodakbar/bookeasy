@@ -30,6 +30,20 @@ class Person {
   final bool isGuest;
 }
 
+/// How telling the customer about the owner's last change by email went.
+enum Notice {
+  waiting,
+
+  /// The mail server took it, which does not prove that it was read.
+  sent,
+  failed;
+
+  static Notice? _parse(String? text) => text == null
+      ? null
+      : values.asNameMap()[text] ??
+            (throw const FormatException('Invalid notice'));
+}
+
 /// An appointment as the owner of the practice sees it.
 class OwnerAppointment extends BookedTime {
   const OwnerAppointment({
@@ -49,6 +63,7 @@ class OwnerAppointment extends BookedTime {
     required this.hasStarted,
     required this.hasEnded,
     required this.person,
+    required this.notice,
   });
 
   /// Throws a [FormatException] when the data does not match docs/api.md.
@@ -68,6 +83,7 @@ class OwnerAppointment extends BookedTime {
       'hasStarted': final bool hasStarted,
       'hasEnded': final bool hasEnded,
       'person': final Map<String, dynamic> person,
+      'notice': final String? notice,
       'service': final Map<String, dynamic> service,
       'staff': final Map<String, dynamic> staff,
     }
@@ -87,6 +103,7 @@ class OwnerAppointment extends BookedTime {
         hasStarted: hasStarted,
         hasEnded: hasEnded,
         person: Person._fromJson(person),
+        notice: Notice._parse(notice),
         service: Named.fromJson(service),
         staff: Named.fromJson(staff),
       ),
@@ -103,6 +120,9 @@ class OwnerAppointment extends BookedTime {
   final bool hasEnded;
 
   final Person person;
+
+  /// Null when there was nothing to tell.
+  final Notice? notice;
 
   /// Whether the owner still has to say if the person came.
   bool get needsMark => hasEnded && status == AppointmentStatus.booked;

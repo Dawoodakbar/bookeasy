@@ -41,7 +41,7 @@ async function run(env: Record<string, string> = {}, { file = 'src/server.ts', p
   const preloads = preload ? ['--import', pathToFileURL(preloadFile).href] : [];
   const child = spawn(process.execPath, ['--import', 'tsx', ...preloads, file], {
     cwd: ROOT,
-    env: { ...process.env, DATABASE_URL: testDatabaseUrl(), JWT_SECRET: 'x'.repeat(40), PORT: port, ...env },
+    env: { ...process.env, DATABASE_URL: testDatabaseUrl(), JWT_SECRET: 'x'.repeat(40), PORT: port, MAIL_FOLDER: tmpdir(), ...env },
   });
   children.push(child);
   let output = '';

@@ -207,6 +207,7 @@ describe('what the owner sees', () => {
       timezone: UTC,
       hasStarted: false,
       hasEnded: false,
+      notice: null,
       person: { name: 'Ali Khan', email: null, phone: '+92 (300) 123-4567', isGuest: true },
       service: { id: practice.service.id, name: 'Check-up' },
       staff: { id: practice.sara.id, name: 'Dr. Sara' },

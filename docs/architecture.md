@@ -23,7 +23,10 @@ How the whole system fits together, in simple words. For the plan, see
           PostgreSQL database             keeps the data, blocks double bookings
                    ^
                    |
-          Reminder worker (Phase 7)       sends messages 24 h and 2 h before
+          Email job (in the backend)      reminders, and news about changes
+                   |
+                   v
+          Mail server                     delivers the emails
 ```
 
 The app never talks to the database. Everything goes through the API, because an
@@ -108,6 +111,8 @@ users 1---1 businesses 1---many staff many---many services
 | Database makes the final decision on bookings | Two people can tap at the same moment | The API must translate the error |
 | Login token, valid 7 days | Simple, and works with several servers | Logging out does not cancel it on the server yet (Phase 8) |
 | Archive instead of delete | Keeps history and stats correct | Every list must leave out archived items |
+| Emails wait in a table first | A mail server that is off never stops a booking, and no email is lost or sent twice | They go out a few seconds later |
+| The email job runs inside the API server | Nothing extra to start or watch; several servers share the work | A very busy server would want it separate |
 | Plain SQL, no ORM | Easy to see what happens | More typing |
 
 ## 8. Safety
