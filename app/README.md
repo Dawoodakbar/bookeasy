@@ -1,9 +1,7 @@
 # BookEasy app
 
-Flutter app for customers and owners. Working so far: accounts; for
-owners the practice, services, staff, weekly hours, days off, practice code and
-preview; for customers finding a practice and seeing free times. Booking comes
-next.
+Flutter app for customers and owners. What it does, with pictures of every screen, is in the
+[main README](../README.md).
 
 ```sh
 flutter run -d chrome --web-port 8080
