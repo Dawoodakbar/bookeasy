@@ -13,6 +13,7 @@ API, build with both agents, review, fix, test together, update the build log.
 | 6. Stats | see bookings, no-shows, busiest hours | Done |
 | 7. Reminders | get an email before the appointment, and when the owner changes it | Done |
 | 8A. Account safety | confirm your email, reset a password, log out everywhere, delete your account | Done |
+| New design | use the app with Apple's Liquid Glass | Done |
 | 8B. Going online | use it from anywhere, and get real emails | Next |
 | 8C. Phones and rules | install it on real phones | Later |
 
@@ -57,6 +58,13 @@ API, build with both agents, review, fix, test together, update the build log.
 - **Done when:** only confirmed addresses get appointment emails, and nothing personal is left of
   a deleted account
 
+## New design
+- **Everybody:** a cleaner, rounder look on every page
+- **iPhones with iOS 26 or newer:** real Liquid Glass on the menu, buttons and pop-ups
+- **Hard part:** iOS draws the glass, not Flutter, so both have to fit together
+- **Done when:** every page has the new look, and older iPhones, Android and the website get the
+  same look without glass
+
 ## Phase 8B: going online
 - Hosting, HTTPS, backups we have practised restoring, error alerts, load test
 - Choose an email service, set up our own domain with it (SPF, DKIM), and try real delivery
@@ -67,7 +75,7 @@ API, build with both agents, review, fix, test together, update the build log.
 - Compress large answers from the server
 
 ## Phase 8C: phones and rules
-- iPhone and Android builds, tested on real phones
+- iPhone and Android builds, tested on real phones, also with VoiceOver and TalkBack
 - Privacy policy and legal check
 - Share link and QR code for a practice
 - Remember an unfinished booking on the phone, in case the app closes before the answer

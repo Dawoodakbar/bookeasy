@@ -86,6 +86,15 @@ models/                   checked data, such as User
 
 Each layer only knows the one below it. Screens never build web requests.
 
+**The look** has two parts:
+
+- `theme.dart` has the colours, shapes and letters, for every platform.
+- `widgets/glass.dart` decides where iOS draws Liquid Glass. Screens use its widgets, such as
+  `MainButton`, and `AppPage` and `AppDialog` next to it. They never use the add-on themselves.
+
+Glass is only for things you tap or that float: the menu, buttons at the top, main buttons and
+pop-ups. Lists, cards and forms are not glass, because they have to be easy to read.
+
 ## 6. The data
 
 ```text
@@ -115,6 +124,8 @@ users 1---1 businesses 1---many staff many---many services
 | Archive instead of delete | Keeps history and stats correct | Every list must leave out archived items |
 | Emails wait in a table first | A mail server that is off never stops a booking, and no email is lost or sent twice | They go out a few seconds later |
 | The email job runs inside the API server | Nothing extra to start or watch; several servers share the work | A very busy server would want it separate |
+| Real glass from iOS, not an imitation | Looks and moves exactly as in Apple's own apps | Needs an add-on (`cupertino_native_better`) and iOS 26. Other devices get the same look without glass |
+| With VoiceOver on, buttons inside pages are not glass | VoiceOver cannot find glass buttons by touch above a list | Two versions of each button to keep working |
 | Plain SQL, no ORM | Easy to see what happens | More typing |
 
 ## 8. Safety

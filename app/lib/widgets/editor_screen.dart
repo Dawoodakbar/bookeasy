@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/api_exception.dart';
 import '../error_messages.dart';
+import 'app_page.dart';
 import 'dialogs.dart';
 import 'form_controller.dart';
 import 'form_widgets.dart';
+import 'page_widgets.dart';
 
 /// The frame around every owner form. It checks the fields, prevents double
 /// saves, keeps what was typed when saving fails, and asks before unsaved
@@ -89,43 +91,45 @@ class _EditorScreenState<T> extends State<EditorScreen<T>> {
     onPopInvokedWithResult: (didPop, _) {
       if (!didPop) _leave();
     },
-    child: Scaffold(
-      appBar: AppBar(
-        title: Text(widget.title),
-        actions: widget.actions?.call(_form.busy),
-      ),
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: Form(
-                key: _form.key,
-                onChanged: widget.onChanged,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ExcludeFocus(
-                      excluding: _form.busy,
-                      child: IgnorePointer(
-                        ignoring: _form.busy,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: widget.builder(context, _save),
+    child: AppPage(
+      title: widget.title,
+      actions: widget.actions?.call(_form.busy) ?? const [],
+      body: Builder(
+        builder: (context) => SafeArea(
+          top: false,
+          bottom: false,
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16) + clearOfBars(context),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: Form(
+                  key: _form.key,
+                  onChanged: widget.onChanged,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ExcludeFocus(
+                        excluding: _form.busy,
+                        child: IgnorePointer(
+                          ignoring: _form.busy,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: widget.builder(context, _save),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 24),
-                    FormErrorBanner(form: _form, onRetry: _save),
-                    SubmitButton(
-                      form: _form,
-                      label: widget.saveLabel,
-                      busyLabel: widget.busyLabel,
-                      onPressed: _save,
-                    ),
-                  ],
+                      const SizedBox(height: 24),
+                      FormErrorBanner(form: _form, onRetry: _save),
+                      SubmitButton(
+                        form: _form,
+                        label: widget.saveLabel,
+                        busyLabel: widget.busyLabel,
+                        onPressed: _save,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

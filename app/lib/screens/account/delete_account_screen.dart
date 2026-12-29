@@ -4,6 +4,7 @@ import '../../auth/auth_controller.dart';
 import '../../auth/validators.dart';
 import '../../error_messages.dart';
 import '../../models/user.dart';
+import '../../widgets/app_page.dart';
 import '../../widgets/form_controller.dart';
 import '../../widgets/form_widgets.dart';
 import '../../widgets/page_widgets.dart';
@@ -45,8 +46,8 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
 
   Widget _page() => PopScope(
     canPop: !_form.busy,
-    child: Scaffold(
-      appBar: AppBar(title: const Text('Delete account')),
+    child: AppPage(
+      title: 'Delete account',
       body: PageBody(
         maxWidth: 560,
         children: [

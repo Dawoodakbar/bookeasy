@@ -4,6 +4,7 @@ import '../api/api_exception.dart';
 import '../error_messages.dart';
 import '../logic/retry_wait.dart';
 import '../logic/unexpected_errors.dart';
+import 'app_dialog.dart';
 import 'error_view.dart';
 
 // Dialogs open inside the nearest navigator, so that they disappear together
@@ -20,22 +21,21 @@ Future<bool> confirmDiscard(
     await showDialog<bool>(
       context: context,
       useRootNavigator: false,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: Text(
-          maybeSaved
-              ? 'Leave without a clear answer?'
-              : 'Discard your changes?',
-        ),
+      builder: (context) => AppDialog(
+        title: maybeSaved
+            ? 'Leave without a clear answer?'
+            : 'Discard your changes?',
         content: Text(maybeSaved ? maybeMessage : notSavedMessage),
-        actions: [
-          TextButton(
+        buttons: [
+          (
+            label: Text(stayLabel),
             onPressed: () => Navigator.pop(context, false),
-            child: Text(stayLabel),
+            kind: DialogButtonKind.plain,
           ),
-          TextButton(
+          (
+            label: Text(maybeSaved ? 'Leave' : 'Discard'),
             onPressed: () => Navigator.pop(context, true),
-            child: Text(maybeSaved ? 'Leave' : 'Discard'),
+            kind: DialogButtonKind.dangerous,
           ),
         ],
       ),
@@ -137,9 +137,8 @@ class _RemoveDialogState extends State<_RemoveDialog> {
     final isFinal = _error?.isFinal ?? false;
     return PopScope(
       canPop: !_busy,
-      child: AlertDialog(
-        scrollable: true,
-        title: Text(widget.title),
+      child: AppDialog(
+        title: widget.title,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -154,15 +153,17 @@ class _RemoveDialogState extends State<_RemoveDialog> {
             ],
           ],
         ),
-        actions: [
-          TextButton(
+        buttons: [
+          (
+            label: Text(_error == null ? widget.keepLabel : 'Close'),
             onPressed: _busy ? null : () => Navigator.pop(context, false),
-            child: Text(_error == null ? widget.keepLabel : 'Close'),
+            kind: DialogButtonKind.plain,
           ),
           if (!isFinal)
-            TextButton(
+            (
               onPressed: _busy || _wait.isWaiting ? null : _remove,
-              child: _wait.isWaiting
+              kind: DialogButtonKind.dangerous,
+              label: _wait.isWaiting
                   ? WaitLabel(widget.removeLabel, seconds: _wait.secondsLeft)
                   : Text(
                       _busy

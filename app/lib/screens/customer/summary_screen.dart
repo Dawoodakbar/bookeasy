@@ -7,6 +7,7 @@ import '../../business/money.dart';
 import '../../error_messages.dart';
 import '../../models/appointment.dart';
 import '../../models/plain_date.dart';
+import '../../widgets/app_page.dart';
 import '../../widgets/page_widgets.dart';
 import '../../widgets/time_format.dart';
 import 'appointments_screen.dart';
@@ -82,8 +83,8 @@ class _SummaryScreenState extends State<SummaryScreen> {
     final customer = widget.customer;
     final booking = _booking;
     if (customer == null || booking == null) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Preview')),
+      return AppPage(
+        title: 'Preview',
         body: PageBody(
           children: [
             const HintCard(

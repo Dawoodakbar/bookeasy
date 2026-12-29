@@ -9,6 +9,7 @@ import '../../browse/slots_controller.dart';
 import '../../error_messages.dart';
 import '../../models/appointment.dart';
 import '../../models/plain_date.dart';
+import '../../widgets/app_page.dart';
 import '../../widgets/page_widgets.dart';
 import 'confirm_form.dart';
 import 'labels.dart';
@@ -146,8 +147,8 @@ class MoveScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final city = cityTime(appointment.timezone);
     if (shown.slot.startsAt == appointment.startsAt) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Check and move')),
+      return AppPage(
+        title: 'Check and move',
         body: PageBody(
           children: [
             HintCard(

@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../booking/customer_data.dart';
 import '../../models/appointment.dart';
+import '../../widgets/app_page.dart';
+import '../../widgets/glass.dart';
 import '../../widgets/page_widgets.dart';
 import 'appointments_screen.dart';
 import 'cannot_change_card.dart';
@@ -40,8 +42,8 @@ class BookedScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final status = statusLabel(appointment, customer.now());
-    return Scaffold(
-      appBar: AppBar(title: Text(status)),
+    return AppPage(
+      title: status,
       body: PageBody(
         children: [
           if (appointment.status == AppointmentStatus.booked) ...[
@@ -65,14 +67,14 @@ class BookedScreen extends StatelessWidget {
             Text(text),
           ],
           const SizedBox(height: 16),
-          FilledButton(
+          MainButton(
+            label: 'My appointments',
             onPressed: () => Navigator.pushReplacement(
               context,
               MaterialPageRoute<void>(
                 builder: (_) => AppointmentsScreen(customer: customer),
               ),
             ),
-            child: const Text('My appointments'),
           ),
           const SizedBox(height: 8),
           TextButton(

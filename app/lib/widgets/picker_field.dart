@@ -30,7 +30,7 @@ class PickerField extends StatelessWidget {
       child: InkWell(
         onTap: onPressed,
         focusNode: focusNode,
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(16),
         child: InputDecorator(
           isEmpty: value == null,
           decoration: InputDecoration(

@@ -6,6 +6,7 @@ import '../../browse/browse_controllers.dart';
 import '../../business/money.dart';
 import '../../models/practice.dart';
 import '../../models/service.dart';
+import '../../widgets/app_page.dart';
 import '../../widgets/load_view.dart';
 import '../../widgets/page_widgets.dart';
 import '../../widgets/time_format.dart';
@@ -80,8 +81,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.isPreview ? 'Preview' : 'Practice')),
+  Widget build(BuildContext context) => AppPage(
+    title: widget.isPreview ? 'Preview' : 'Practice',
     body: LoadView(
       controller: _practice,
       gone: (_) => HintCard(

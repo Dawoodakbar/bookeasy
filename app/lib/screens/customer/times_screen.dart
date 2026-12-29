@@ -9,8 +9,10 @@ import '../../business/timezones.dart';
 import '../../error_messages.dart';
 import '../../models/plain_date.dart';
 import '../../models/slot.dart';
+import '../../widgets/app_page.dart';
 import '../../widgets/error_view.dart';
 import '../../widgets/form_controller.dart';
+import '../../widgets/glass.dart';
 import '../../widgets/load_view.dart';
 import '../../widgets/page_widgets.dart';
 import '../../widgets/refresh_on_return.dart';
@@ -98,17 +100,22 @@ class _TimesScreenState<D extends SlotDetails> extends State<TimesScreen<D>>
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Choose a time'),
-      actions: [
+  Widget build(BuildContext context) => AppPage(
+    title: 'Choose a time',
+    actions: [
+      if (hasGlass)
+        GlassIconButton(
+          symbol: 'arrow.clockwise',
+          label: 'Refresh times',
+          onPressed: refresh,
+        )
+      else
         IconButton(
           onPressed: refresh,
           tooltip: 'Refresh times',
           icon: const Icon(Icons.refresh),
         ),
-      ],
-    ),
+    ],
     body: LoadView(
       controller: _slots,
       gone: widget.gone,
@@ -177,17 +184,20 @@ class _TimesScreenState<D extends SlotDetails> extends State<TimesScreen<D>>
           ),
         ),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+        EvenGrid(
+          minWidth: 96,
           children: [
             for (final shown in group)
               OutlinedButton(
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(88, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
                 ),
                 onPressed: () => _choose(date, shown),
-                child: Text(slotLabel(context, shown)),
+                child: Text(
+                  slotLabel(context, shown),
+                  textAlign: TextAlign.center,
+                ),
               ),
           ],
         ),

@@ -4,6 +4,7 @@ import '../../business/business_controllers.dart';
 import '../../models/business.dart';
 import '../../models/service.dart';
 import '../../models/staff_member.dart';
+import '../../widgets/glass.dart';
 import '../../widgets/load_view.dart';
 import '../../widgets/page_widgets.dart';
 import 'staff_form.dart';
@@ -63,10 +64,9 @@ class StaffSection extends StatelessWidget {
             'Staff',
             action: staff.isEmpty
                 ? null
-                : FilledButton.icon(
+                : MainButton.add(
+                    label: 'Add staff',
                     onPressed: () => _add(context),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Add staff'),
                   ),
           ),
           if (staff.isEmpty && services.isEmpty)

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../auth/auth_controller.dart';
 import '../error_messages.dart';
+import 'glass.dart';
 
 class LogOutButton extends StatelessWidget {
   const LogOutButton({
@@ -40,6 +41,13 @@ class LogOutButton extends StatelessWidget {
       final onPressed = enabled && !auth.loggingOut
           ? () => _logOut(context)
           : null;
+      if (inAppBar && hasGlass) {
+        return GlassIconButton(
+          symbol: 'rectangle.portrait.and.arrow.right',
+          label: label,
+          onPressed: onPressed,
+        );
+      }
       const icon = Icon(Icons.logout);
       final textScale = MediaQuery.textScalerOf(context).scale(1);
       if (inAppBar && MediaQuery.sizeOf(context).width < 300 * textScale) {

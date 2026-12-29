@@ -13,6 +13,8 @@ import '../../models/owner_appointment.dart';
 import '../../models/plain_date.dart';
 import '../../models/practice.dart';
 import '../../models/service.dart';
+import '../../widgets/app_page.dart';
+import '../../widgets/glass.dart';
 import '../../widgets/load_view.dart';
 import '../../widgets/page_widgets.dart';
 import '../../widgets/time_format.dart';
@@ -112,8 +114,8 @@ class _NewBookingScreenState extends State<NewBookingScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Add booking')),
+  Widget build(BuildContext context) => AppPage(
+    title: 'Add booking',
     body: LoadView(
       controller: _practice,
       gone: (_) => HintCard(
@@ -169,6 +171,7 @@ class _NewBookingScreenState extends State<NewBookingScreen> {
           ),
           const SizedBox(height: 16),
           DropdownButtonFormField<String>(
+            borderRadius: BorderRadius.circular(20),
             key: ValueKey('service ${service.id}'),
             initialValue: service.id,
             isExpanded: true,
@@ -187,6 +190,7 @@ class _NewBookingScreenState extends State<NewBookingScreen> {
           ),
           const SizedBox(height: 16),
           DropdownButtonFormField<String?>(
+            borderRadius: BorderRadius.circular(20),
             // Another service has other people.
             key: ValueKey('staff ${service.id} $_staffId'),
             initialValue: _staffId,
@@ -203,9 +207,9 @@ class _NewBookingScreenState extends State<NewBookingScreen> {
             onChanged: (id) => setState(() => _staffId = id),
           ),
           const SizedBox(height: 24),
-          FilledButton(
+          MainButton(
+            label: 'Choose a time',
             onPressed: () => _chooseTime(service),
-            child: const Text('Choose a time'),
           ),
         ],
       ),

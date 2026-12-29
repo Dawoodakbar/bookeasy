@@ -4,6 +4,7 @@ import '../auth/validators.dart';
 import '../error_messages.dart';
 import 'error_view.dart';
 import 'form_controller.dart';
+import 'glass.dart';
 
 /// The message for the whole form, and nothing when there is none. A new
 /// message scrolls into view, because it may be behind the keyboard.
@@ -120,6 +121,13 @@ class SubmitButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final seconds = form.secondsToWait;
     final onTap = form.busy || seconds > 0 ? null : onPressed;
+    if (isMain && onTap != null) {
+      return MainButton(
+        label: label,
+        onPressed: onTap,
+        isDangerous: isDangerous,
+      );
+    }
     final child = form.busy
         ? Row(
             mainAxisSize: MainAxisSize.min,
@@ -136,17 +144,7 @@ class SubmitButton extends StatelessWidget {
         ? WaitLabel(label, seconds: seconds)
         : Text(label);
     if (!isMain) return OutlinedButton(onPressed: onTap, child: child);
-    final colors = Theme.of(context).colorScheme;
-    return FilledButton(
-      style: isDangerous
-          ? FilledButton.styleFrom(
-              backgroundColor: colors.error,
-              foregroundColor: colors.onError,
-            )
-          : null,
-      onPressed: onTap,
-      child: child,
-    );
+    return FilledButton(onPressed: null, child: child);
   }
 }
 

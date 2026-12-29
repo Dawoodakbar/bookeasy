@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../business/business_controllers.dart';
 import '../../business/timezones.dart';
+import '../../widgets/app_page.dart';
 import '../../widgets/load_view.dart';
 
 /// A searchable list. Closes with the server's name for the chosen time zone.
@@ -24,8 +25,8 @@ class _TimezonePickerState extends State<TimezonePicker> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Time zone')),
+  Widget build(BuildContext context) => AppPage(
+    title: 'Time zone',
     body: SafeArea(
       child: LoadView(
         controller: widget.timezones,

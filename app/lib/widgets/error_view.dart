@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../error_messages.dart';
 import '../logic/retry_wait.dart';
+import 'glass.dart';
 
 /// Everything there is to say about one error.
 class ErrorDetails extends StatelessWidget {
@@ -98,7 +99,7 @@ class ErrorBanner extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.errorContainer,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -116,7 +117,7 @@ class ErrorBanner extends StatelessWidget {
                     child: OutlinedButton(
                       style: OutlinedButton.styleFrom(
                         foregroundColor: color,
-                        side: BorderSide(color: color),
+                        backgroundColor: color.withValues(alpha: 0.1),
                       ),
                       onPressed: onPressed,
                       child: Text(label),
@@ -211,12 +212,17 @@ class _ErrorViewState extends State<ErrorView> {
               child: Text(note, textAlign: TextAlign.center),
             ),
           const SizedBox(height: 16),
-          FilledButton(
-            onPressed: _wait.isWaiting ? null : widget.onRetry,
-            child: _wait.isWaiting
-                ? WaitLabel('Try again', seconds: _wait.secondsLeft)
-                : const Text('Try again'),
-          ),
+          if (_wait.isWaiting)
+            FilledButton(
+              onPressed: null,
+              child: WaitLabel('Try again', seconds: _wait.secondsLeft),
+            )
+          else
+            MainButton(
+              label: 'Try again',
+              onPressed: widget.onRetry,
+              isWide: false,
+            ),
         ],
       );
     },

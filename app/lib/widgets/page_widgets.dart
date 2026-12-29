@@ -1,4 +1,13 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
+
+/// A page runs on below glass bars, so it needs this much more room to scroll
+/// clear of them. The [context] has to be inside the page.
+EdgeInsets clearOfBars(BuildContext context) {
+  final EdgeInsets(:top, :bottom) = MediaQuery.paddingOf(context);
+  return EdgeInsets.only(top: top, bottom: bottom);
+}
 
 /// A scrolling page with a comfortable width on large screens.
 class PageBody extends StatelessWidget {
@@ -19,18 +28,20 @@ class PageBody extends StatelessWidget {
   Widget build(BuildContext context) => switch (onRefresh) {
     final onRefresh? => RefreshIndicator(
       onRefresh: onRefresh,
-      child: _scrolling(const AlwaysScrollableScrollPhysics()),
+      edgeOffset: MediaQuery.paddingOf(context).top,
+      child: _scrolling(context, const AlwaysScrollableScrollPhysics()),
     ),
-    null => _scrolling(null),
+    null => _scrolling(context, null),
   };
 
   // As tall as the screen, so pulling down in the empty space works too.
-  Widget _scrolling(ScrollPhysics? physics) => SafeArea(
+  Widget _scrolling(BuildContext context, ScrollPhysics? physics) => SafeArea(
     top: false,
+    bottom: false,
     child: SizedBox.expand(
       child: SingleChildScrollView(
         physics: physics,
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(16) + clearOfBars(context),
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
@@ -102,7 +113,7 @@ class HintCard extends StatelessWidget {
       child: Semantics(
         liveRegion: announce,
         child: Padding(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -123,6 +134,54 @@ class HintCard extends StatelessWidget {
   }
 }
 
+/// As many columns of the same width as fit.
+class EvenGrid extends StatelessWidget {
+  const EvenGrid({super.key, required this.minWidth, required this.children});
+
+  /// Of one column at the normal text size.
+  final double minWidth;
+  final List<Widget> children;
+
+  static const _gap = 8.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final least = MediaQuery.textScalerOf(context).scale(minWidth);
+      final columns = max(1, (constraints.maxWidth + _gap) ~/ (least + _gap));
+      final width = (constraints.maxWidth - _gap * (columns - 1)) / columns;
+      return Wrap(
+        spacing: _gap,
+        runSpacing: _gap,
+        children: [
+          for (final child in children)
+            // A little less, so that rounding never wraps a column.
+            SizedBox(width: width - 0.01, child: child),
+        ],
+      );
+    },
+  );
+}
+
+/// Things that belong together.
+class ContentCard extends StatelessWidget {
+  const ContentCard({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Card.outlined(
+    margin: EdgeInsets.zero,
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    ),
+  );
+}
+
 /// A read-only list of labels and values.
 class DetailsList extends StatelessWidget {
   const DetailsList(this.details, {super.key});
@@ -130,14 +189,27 @@ class DetailsList extends StatelessWidget {
   final List<(String label, String value)> details;
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      for (final (label, value) in details)
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(label, style: Theme.of(context).textTheme.labelLarge),
-          subtitle: Text(value, style: Theme.of(context).textTheme.bodyLarge),
-        ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.onSurfaceVariant;
+    return ContentCard(
+      children: [
+        for (final (i, (label, value)) in details.indexed) ...[
+          if (i > 0) const Divider(height: 17),
+          MergeSemantics(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: theme.textTheme.bodyMedium?.copyWith(color: color),
+                ),
+                Text(value, style: theme.textTheme.titleMedium),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 }

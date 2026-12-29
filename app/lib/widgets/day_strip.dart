@@ -114,8 +114,8 @@ class _Day extends StatelessWidget {
     final (background, foreground) = selected
         ? (colors.primary, colors.onPrimary)
         : mark.isMarked ?? false
-        ? (colors.surface, colors.onSurface)
-        : (colors.surfaceContainerLow, colors.onSurfaceVariant);
+        ? (colors.surfaceContainerLowest, colors.onSurface)
+        : (colors.surfaceContainer, colors.onSurfaceVariant);
     return Semantics(
       container: true,
       button: true,
@@ -125,12 +125,7 @@ class _Day extends StatelessWidget {
       excludeSemantics: true,
       child: Material(
         color: background,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(
-            color: selected ? colors.primary : colors.outlineVariant,
-          ),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,

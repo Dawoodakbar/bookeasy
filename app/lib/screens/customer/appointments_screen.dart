@@ -4,6 +4,7 @@ import '../../api/appointments_api.dart';
 import '../../booking/appointment_controllers.dart';
 import '../../booking/customer_data.dart';
 import '../../models/appointment.dart';
+import '../../widgets/app_page.dart';
 import '../../widgets/load_view.dart';
 import '../../widgets/page_widgets.dart';
 import '../../widgets/refresh_on_return.dart';
@@ -40,8 +41,8 @@ class _AppointmentsScreenState extends State<AppointmentsScreen>
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('My appointments')),
+  Widget build(BuildContext context) => AppPage(
+    title: 'My appointments',
     body: LoadView(
       controller: _list,
       builder: (context, list) =>

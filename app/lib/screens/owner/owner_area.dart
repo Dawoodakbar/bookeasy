@@ -4,6 +4,7 @@ import '../../api/api_client.dart';
 import '../../auth/auth_controller.dart';
 import '../../business/business_controllers.dart';
 import '../../logic/load_controller.dart';
+import '../../widgets/app_page.dart';
 import '../../widgets/load_view.dart';
 import '../../widgets/log_out_button.dart';
 import '../../widgets/session_area.dart';
@@ -84,14 +85,12 @@ class _OwnerHomeState extends State<_OwnerHome> {
         auth: widget.auth,
         controllers: widget.controllers,
       ),
-      _ => Scaffold(
-        appBar: AppBar(
-          title: const Text('BookEasy'),
-          actions: [
-            AccountButton(auth: widget.auth),
-            LogOutButton(auth: widget.auth, inAppBar: true),
-          ],
-        ),
+      _ => AppPage(
+        title: 'BookEasy',
+        actions: [
+          AccountButton(auth: widget.auth),
+          LogOutButton(auth: widget.auth, inAppBar: true),
+        ],
         body: LoadView(
           controller: _business,
           builder: (_, _) => const SizedBox.shrink(),

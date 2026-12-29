@@ -4,6 +4,7 @@ import '../../auth/auth_controller.dart';
 import '../../auth/validators.dart';
 import '../../error_messages.dart';
 import '../../models/user.dart';
+import '../../widgets/app_page.dart';
 import '../../widgets/form_controller.dart';
 import '../../widgets/form_widgets.dart';
 import '../../widgets/page_widgets.dart';
@@ -99,8 +100,8 @@ class _ConfirmEmailScreenState extends State<ConfirmEmailScreen> {
     builder: (_, _) => _page(),
   );
 
-  Widget _page() => Scaffold(
-    appBar: AppBar(title: const Text('Confirm your email')),
+  Widget _page() => AppPage(
+    title: 'Confirm your email',
     body: PageBody(
       maxWidth: 560,
       children: [

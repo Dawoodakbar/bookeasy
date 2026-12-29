@@ -4,6 +4,7 @@ import '../../api/api_error_code.dart';
 import '../../api/api_exception.dart';
 import '../../booking/customer_data.dart';
 import '../../error_messages.dart';
+import '../../widgets/app_page.dart';
 import '../../widgets/dialogs.dart';
 import '../../widgets/form_controller.dart';
 import '../../widgets/form_widgets.dart';
@@ -109,8 +110,8 @@ class _ConfirmFormState extends State<ConfirmForm> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _leave();
       },
-      child: Scaffold(
-        appBar: AppBar(title: Text(widget.title)),
+      child: AppPage(
+        title: widget.title,
         body: Form(
           key: _form.key,
           child: PageBody(

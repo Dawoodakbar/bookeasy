@@ -7,6 +7,8 @@ import '../../error_messages.dart';
 import '../../models/days_off.dart';
 import '../../models/staff_member.dart';
 import '../../models/work_period.dart';
+import '../../widgets/app_dialog.dart';
+import '../../widgets/app_page.dart';
 import '../../widgets/dialogs.dart';
 import '../../widgets/load_view.dart';
 import '../../widgets/page_widgets.dart';
@@ -81,13 +83,12 @@ class _StaffPageState extends State<StaffPage> {
     await showDialog<void>(
       context: context,
       useRootNavigator: false,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: Text(switch (count) {
+      builder: (context) => AppDialog(
+        title: switch (count) {
           null => 'Check for booked appointments',
           1 => '1 appointment stays booked',
           _ => '$count appointments stay booked',
-        }),
+        },
         content: Text(
           '${added.label} is saved, and nobody can book these days any more. '
           'Appointments that were already booked on these days are not '
@@ -95,10 +96,11 @@ class _StaffPageState extends State<StaffPage> {
           'you do, the app says who gets an email about it, and whom you have '
           'to tell yourself.',
         ),
-        actions: [
-          TextButton(
+        buttons: [
+          (
+            label: const Text('OK'),
             onPressed: () => Navigator.pop(context),
-            child: const Text('OK'),
+            kind: DialogButtonKind.main,
           ),
         ],
       ),
@@ -120,8 +122,8 @@ class _StaffPageState extends State<StaffPage> {
     ]),
     builder: (context, _) {
       final member = widget.controllers.staff.byId(widget.staffId);
-      return Scaffold(
-        appBar: AppBar(title: Text(member?.name ?? 'Staff')),
+      return AppPage(
+        title: member?.name ?? 'Staff',
         body: member == null
             ? LoadView(
                 controller: widget.controllers.staff,
@@ -143,12 +145,18 @@ class _StaffPageState extends State<StaffPage> {
         child: const Text('Edit name and services'),
       ),
     ),
-    Text(serviceNames(member, widget.controllers.services.value ?? const [])),
-    const Divider(height: 48),
+    ContentCard(
+      children: [
+        Text(
+          serviceNames(member, widget.controllers.services.value ?? const []),
+        ),
+      ],
+    ),
+    const SizedBox(height: 32),
     LoadView(controller: _hours, builder: (_, periods) => _week(periods)),
-    const Divider(height: 48),
+    const SizedBox(height: 32),
     LoadView(controller: _daysOff, builder: (_, list) => _daysOffList(list)),
-    const Divider(height: 48),
+    const SizedBox(height: 24),
     Align(
       alignment: Alignment.centerLeft,
       child: TextButton.icon(
@@ -184,25 +192,28 @@ class _StaffPageState extends State<StaffPage> {
           actionLabel: 'Set hours',
           onAction: _editHours,
         )
-      else ...[
-        Text('Times are local to ${displayTimezone(widget.timezone)}.'),
-        for (final weekday in displayedWeekdays)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: MergeSemantics(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(flex: 2, child: Text(weekdayNames[weekday])),
-                  Expanded(
-                    flex: 3,
-                    child: Text(_dayText(periods.onDay(weekday))),
+      else
+        ContentCard(
+          children: [
+            Text('Times are local to ${displayTimezone(widget.timezone)}.'),
+            for (final weekday in displayedWeekdays)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: MergeSemantics(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: 2, child: Text(weekdayNames[weekday])),
+                      Expanded(
+                        flex: 3,
+                        child: Text(_dayText(periods.onDay(weekday))),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
-          ),
-      ],
+          ],
+        ),
     ],
   );
 
@@ -224,17 +235,21 @@ class _StaffPageState extends State<StaffPage> {
           child: const Text('Add days off'),
         ),
       ),
-      if (list.isEmpty) const Text('No days off are planned.'),
-      for (final daysOff in list)
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(daysOff.label),
-          trailing: IconButton(
-            tooltip: 'Remove ${daysOff.label}',
-            icon: const Icon(Icons.delete_outline),
-            onPressed: () => _removeDaysOff(daysOff),
-          ),
-        ),
+      ContentCard(
+        children: [
+          if (list.isEmpty) const Text('No days off are planned.'),
+          for (final daysOff in list)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(daysOff.label),
+              trailing: IconButton(
+                tooltip: 'Remove ${daysOff.label}',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () => _removeDaysOff(daysOff),
+              ),
+            ),
+        ],
+      ),
     ],
   );
 }

@@ -7,6 +7,7 @@ import '../../booking/customer_data.dart';
 import '../../browse/browse_controllers.dart';
 import '../../browse/slots_controller.dart';
 import '../../models/staff_member.dart';
+import '../../widgets/app_page.dart';
 import '../../widgets/load_view.dart';
 import '../../widgets/page_widgets.dart';
 import 'labels.dart';
@@ -86,8 +87,8 @@ class StaffChoiceScreen extends StatelessWidget {
       actionLabel: 'Back to the practice',
       onAction: backToPractice,
     );
-    return Scaffold(
-      appBar: AppBar(title: const Text('Choose who')),
+    return AppPage(
+      title: 'Choose who',
       body: LoadView(
         controller: practice,
         gone: (_) => gone,

@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../auth/auth_controller.dart';
 import '../../error_messages.dart';
 import '../../models/user.dart';
+import '../../widgets/app_page.dart';
 import '../../widgets/dialogs.dart';
+import '../../widgets/glass.dart';
 import '../../widgets/page_widgets.dart';
 import 'confirm_email.dart';
 import 'delete_account_screen.dart';
@@ -16,16 +18,27 @@ class AccountButton extends StatelessWidget {
   final bool enabled;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: 'Your account',
-    icon: const Icon(Icons.account_circle_outlined),
-    onPressed: enabled
+  Widget build(BuildContext context) {
+    const label = 'Your account';
+    final onPressed = enabled
         ? () => Navigator.push(
             context,
             MaterialPageRoute<void>(builder: (_) => AccountScreen(auth: auth)),
           )
-        : null,
-  );
+        : null;
+    if (hasGlass) {
+      return GlassIconButton(
+        symbol: 'person',
+        label: label,
+        onPressed: onPressed,
+      );
+    }
+    return IconButton(
+      tooltip: label,
+      icon: const Icon(Icons.account_circle_outlined),
+      onPressed: onPressed,
+    );
+  }
 }
 
 class AccountScreen extends StatelessWidget {
@@ -46,8 +59,8 @@ class AccountScreen extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Your account')),
+  Widget build(BuildContext context) => AppPage(
+    title: 'Your account',
     body: ListenableBuilder(
       listenable: auth,
       builder: (context, _) => switch (auth.user) {

@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../auth/auth_controller.dart';
 import '../../business/business_controllers.dart';
 import '../../models/business.dart';
+import '../../widgets/app_page.dart';
 import '../../widgets/auth_layout.dart';
+import '../../widgets/glass.dart';
 import '../../widgets/log_out_button.dart';
 import '../account/account_screen.dart';
 import 'calendar_section.dart';
@@ -13,15 +15,18 @@ import 'staff_section.dart';
 import 'stats_section.dart';
 
 enum OwnerSection {
-  calendar('Calendar', Icons.calendar_month_outlined),
-  stats('Stats', Icons.bar_chart_outlined),
-  services('Services', Icons.medical_services_outlined),
-  staff('Staff', Icons.people_outline),
-  practice('Practice', Icons.storefront_outlined);
+  calendar('Calendar', Icons.calendar_month_outlined, 'calendar'),
+  stats('Stats', Icons.bar_chart_outlined, 'chart.bar'),
+  services('Services', Icons.medical_services_outlined, 'cross.case'),
+  staff('Staff', Icons.people_outline, 'person.2'),
+  practice('Practice', Icons.storefront_outlined, 'storefront');
 
-  const OwnerSection(this.label, this.icon);
+  const OwnerSection(this.label, this.icon, this.symbol);
   final String label;
   final IconData icon;
+
+  /// The same picture from Apple's icons.
+  final String symbol;
 }
 
 /// The owner's sections: a bottom bar on phones, a side rail on wide windows.
@@ -113,38 +118,53 @@ class _OwnerShellState extends State<OwnerShell> {
       ),
     };
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(business.name),
-        actions: [
-          AccountButton(auth: auth),
-          LogOutButton(auth: auth, inAppBar: true),
-          const SizedBox(width: 8),
-        ],
-      ),
+    return AppPage(
+      title: business.name,
+      actions: [
+        AccountButton(auth: auth),
+        LogOutButton(auth: auth, inAppBar: true),
+      ],
       body: wide
-          ? Row(
-              children: [
-                NavigationRail(
-                  scrollable: true,
-                  labelType: NavigationRailLabelType.all,
-                  selectedIndex: _section.index,
-                  onDestinationSelected: (i) => _open(OwnerSection.values[i]),
-                  destinations: [
-                    for (final section in OwnerSection.values)
-                      NavigationRailDestination(
-                        icon: Icon(section.icon),
-                        label: Text(section.label),
-                      ),
-                  ],
-                ),
-                const VerticalDivider(width: 1),
-                Expanded(child: body),
-              ],
+          ? SafeArea(
+              bottom: false,
+              child: Row(
+                children: [
+                  NavigationRail(
+                    scrollable: true,
+                    labelType: NavigationRailLabelType.all,
+                    selectedIndex: _section.index,
+                    onDestinationSelected: (i) => _open(OwnerSection.values[i]),
+                    destinations: [
+                      for (final section in OwnerSection.values)
+                        NavigationRailDestination(
+                          icon: Icon(section.icon),
+                          label: Text(section.label),
+                        ),
+                    ],
+                  ),
+                  const VerticalDivider(width: 1),
+                  Expanded(child: body),
+                ],
+              ),
             )
           : body,
-      bottomNavigationBar: wide
+      bottomBar: wide
           ? null
+          : hasGlass
+          ? GlassTabBar(
+              tabs: [
+                for (final OwnerSection(:label, :symbol) in OwnerSection.values)
+                  (
+                    label: label,
+                    symbol: symbol,
+                    selectedSymbol: symbol == 'calendar'
+                        ? symbol
+                        : '$symbol.fill',
+                  ),
+              ],
+              selected: _section.index,
+              onSelect: (i) => _open(OwnerSection.values[i]),
+            )
           : NavigationBar(
               selectedIndex: _section.index,
               onDestinationSelected: (i) => _open(OwnerSection.values[i]),

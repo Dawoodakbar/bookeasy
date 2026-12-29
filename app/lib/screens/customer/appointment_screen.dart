@@ -4,7 +4,9 @@ import '../../booking/appointment_controllers.dart';
 import '../../booking/customer_data.dart';
 import '../../error_messages.dart';
 import '../../models/appointment.dart';
+import '../../widgets/app_page.dart';
 import '../../widgets/dialogs.dart';
+import '../../widgets/glass.dart';
 import '../../widgets/load_view.dart';
 import '../../widgets/page_widgets.dart';
 import '../../widgets/refresh_on_return.dart';
@@ -88,8 +90,8 @@ class _AppointmentScreenState extends State<AppointmentScreen>
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Appointment')),
+  Widget build(BuildContext context) => AppPage(
+    title: 'Appointment',
     body: LoadView(
       controller: _appointment,
       gone: (error) => HintCard(
@@ -117,9 +119,9 @@ class _AppointmentScreenState extends State<AppointmentScreen>
       ]),
       if (appointment.canChange) ...[
         const SizedBox(height: 16),
-        FilledButton(
+        MainButton(
+          label: 'Reschedule',
           onPressed: () => _reschedule(appointment),
-          child: const Text('Reschedule'),
         ),
         const SizedBox(height: 8),
         TextButton(

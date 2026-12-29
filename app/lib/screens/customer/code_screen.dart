@@ -4,6 +4,7 @@ import '../../booking/customer_data.dart';
 import '../../browse/practice_code.dart';
 import '../../error_messages.dart';
 import '../../models/practice.dart';
+import '../../widgets/app_page.dart';
 import '../../widgets/form_controller.dart';
 import '../../widgets/form_widgets.dart';
 import '../../widgets/page_widgets.dart';
@@ -59,8 +60,8 @@ class _CodeScreenState extends State<CodeScreen> {
   Widget build(BuildContext context) =>
       ListenableBuilder(listenable: _form, builder: (_, _) => _page());
 
-  Widget _page() => Scaffold(
-    appBar: AppBar(title: const Text('Enter a code')),
+  Widget _page() => AppPage(
+    title: 'Enter a code',
     body: PageBody(
       children: [
         const Text(

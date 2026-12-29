@@ -10,8 +10,10 @@ import '../../error_messages.dart';
 import '../../logic/unexpected_errors.dart';
 import '../../models/appointment.dart';
 import '../../models/owner_appointment.dart';
+import '../../widgets/app_page.dart';
 import '../../widgets/dialogs.dart';
 import '../../widgets/error_view.dart';
+import '../../widgets/glass.dart';
 import '../../widgets/load_view.dart';
 import '../../widgets/page_widgets.dart';
 import '../../widgets/refresh_on_return.dart';
@@ -144,8 +146,8 @@ class _OwnerAppointmentScreenState extends State<OwnerAppointmentScreen>
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Appointment')),
+  Widget build(BuildContext context) => AppPage(
+    title: 'Appointment',
     body: LoadView(
       controller: _appointment,
       gone: (error) => HintCard(
@@ -222,13 +224,13 @@ class _OwnerAppointmentScreenState extends State<OwnerAppointmentScreen>
   /// Did they come? Every answer can be changed again.
   List<Widget> _marks(OwnerAppointment appointment) {
     Widget button(AppointmentStatus status, String label) {
-      final child = Text(_marking == status ? 'Saving...' : label);
+      final text = _marking == status ? 'Saving...' : label;
       final onPressed = _marking != null ? null : () => _mark(status);
       return Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: status == AppointmentStatus.completed
-            ? FilledButton(onPressed: onPressed, child: child)
-            : OutlinedButton(onPressed: onPressed, child: child),
+            ? MainButton(label: text, onPressed: onPressed)
+            : OutlinedButton(onPressed: onPressed, child: Text(text)),
       );
     }
 

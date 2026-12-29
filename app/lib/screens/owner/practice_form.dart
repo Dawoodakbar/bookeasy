@@ -105,7 +105,6 @@ class _PracticeFormState extends State<PracticeForm> {
               ? () => confirmDiscard(context, maybeSaved: _form.maybeSaved)
               : null,
         ),
-        const SizedBox(width: 8),
       ],
       null => null,
     },
@@ -168,6 +167,7 @@ class _PracticeFormState extends State<PracticeForm> {
       ),
       const SizedBox(height: 16),
       DropdownButtonFormField<String>(
+        borderRadius: BorderRadius.circular(20),
         initialValue: _currency,
         isExpanded: true,
         key: _form['currency'].key,

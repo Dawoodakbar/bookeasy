@@ -10,6 +10,7 @@ import '../../models/business.dart';
 import '../../models/owner_appointment.dart';
 import '../../models/plain_date.dart';
 import '../../widgets/day_strip.dart';
+import '../../widgets/glass.dart';
 import '../../widgets/load_view.dart';
 import '../../widgets/page_widgets.dart';
 import '../../widgets/refresh_on_return.dart';
@@ -128,11 +129,7 @@ class _CalendarSectionState extends State<CalendarSection>
           children: [
             SectionHeader(
               'Calendar',
-              action: FilledButton.icon(
-                onPressed: _add,
-                icon: const Icon(Icons.add),
-                label: const Text('Add booking'),
-              ),
+              action: MainButton.add(label: 'Add booking', onPressed: _add),
             ),
             if (_calendar.selected case final selected?) ...[
               _tools(),
@@ -176,14 +173,10 @@ class _CalendarSectionState extends State<CalendarSection>
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        SegmentedButton<bool>(
-          showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(value: false, label: Text('Day')),
-            ButtonSegment(value: true, label: Text('Week')),
-          ],
-          selected: {_calendar.showsWeek},
-          onSelectionChanged: (choice) => _calendar.showsWeek = choice.single,
+        ViewSwitch(
+          labels: const ['Day', 'Week'],
+          selected: _calendar.showsWeek ? 1 : 0,
+          onSelect: (i) => _calendar.showsWeek = i == 1,
         ),
         OutlinedButton(
           onPressed: today == null || today == _calendar.selected

@@ -6,6 +6,7 @@ import '../../error_messages.dart';
 import '../../models/business.dart';
 import '../../models/service.dart';
 import '../../widgets/dialogs.dart';
+import '../../widgets/glass.dart';
 import '../../widgets/load_view.dart';
 import '../../widgets/page_widgets.dart';
 import '../../widgets/time_format.dart';
@@ -56,10 +57,9 @@ class ServicesSection extends StatelessWidget {
           'Services',
           action: services.isEmpty
               ? null
-              : FilledButton.icon(
+              : MainButton.add(
+                  label: 'Add service',
                   onPressed: () => _edit(context),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Add service'),
                 ),
         ),
         if (services.isEmpty)

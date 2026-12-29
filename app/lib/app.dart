@@ -9,6 +9,7 @@ import 'screens/log_in_screen.dart';
 import 'screens/owner/owner_area.dart';
 import 'screens/restore_screens.dart';
 import 'theme.dart';
+import 'widgets/glass.dart';
 import 'widgets/session_area.dart';
 
 class BookEasyApp extends StatefulWidget {
@@ -28,6 +29,8 @@ class BookEasyApp extends StatefulWidget {
 }
 
 class _BookEasyAppState extends State<BookEasyApp> {
+  final _observers = glassObservers();
+
   @override
   void initState() {
     super.initState();
@@ -39,6 +42,7 @@ class _BookEasyAppState extends State<BookEasyApp> {
     title: 'BookEasy',
     debugShowCheckedModeBanner: false,
     theme: buildTheme(),
+    navigatorObservers: _observers,
     home: ListenableBuilder(
       listenable: widget.auth,
       builder: (context, _) => switch (widget.auth.state) {

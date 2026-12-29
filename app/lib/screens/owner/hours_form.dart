@@ -5,8 +5,10 @@ import '../../business/business_controllers.dart';
 import '../../business/business_validators.dart';
 import '../../business/week.dart';
 import '../../models/work_period.dart';
+import '../../widgets/app_dialog.dart';
 import '../../widgets/editor_screen.dart';
 import '../../widgets/form_controller.dart';
+import '../../widgets/pick_time.dart';
 import '../../widgets/time_format.dart';
 
 /// Edits a whole week of working hours and saves it in one go.
@@ -48,15 +50,13 @@ class _HoursFormState extends State<HoursForm> {
 
   Future<void> _pickTime(WorkPeriod period, {required bool isStart}) async {
     final minutes = isStart ? period.start : period.end;
-    final picked = await showTimePicker(
-      context: context,
-      useRootNavigator: false,
-      helpText:
+    final value = await pickTime(
+      context,
+      title:
           '${weekdayNames[period.weekday]}: ${isStart ? 'start' : 'end'} time',
-      initialTime: TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60),
+      initial: minutes,
     );
-    if (picked == null || !mounted) return;
-    final value = picked.hour * 60 + picked.minute;
+    if (value == null || !mounted) return;
     _change(
       _week.replacing(
         period,
@@ -242,9 +242,8 @@ class _CopyDialogState extends State<_CopyDialog> {
   ];
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    scrollable: true,
-    title: Text('Copy ${weekdayNames[widget.source]} to'),
+  Widget build(BuildContext context) => AppDialog(
+    title: 'Copy ${weekdayNames[widget.source]} to',
     content: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -273,16 +272,18 @@ class _CopyDialogState extends State<_CopyDialog> {
           ),
       ],
     ),
-    actions: [
-      TextButton(
+    buttons: [
+      (
+        label: const Text('Cancel'),
         onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
+        kind: DialogButtonKind.plain,
       ),
-      TextButton(
+      (
+        label: const Text('Copy'),
         onPressed: _targets.isEmpty
             ? null
             : () => Navigator.pop(context, _targets),
-        child: const Text('Copy'),
+        kind: DialogButtonKind.main,
       ),
     ],
   );

@@ -5,6 +5,7 @@ import '../../api/practices_api.dart';
 import '../../auth/auth_controller.dart';
 import '../../booking/customer_data.dart';
 import '../../browse/browse_controllers.dart';
+import '../../widgets/app_page.dart';
 import '../../widgets/load_view.dart';
 import '../../widgets/log_out_button.dart';
 import '../../widgets/page_widgets.dart';
@@ -80,15 +81,12 @@ class _FindDentistScreenState extends State<FindDentistScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('BookEasy'),
-      actions: [
-        AccountButton(auth: widget.auth),
-        LogOutButton(auth: widget.auth, inAppBar: true),
-        const SizedBox(width: 8),
-      ],
-    ),
+  Widget build(BuildContext context) => AppPage(
+    title: 'BookEasy',
+    actions: [
+      AccountButton(auth: widget.auth),
+      LogOutButton(auth: widget.auth, inAppBar: true),
+    ],
     body: PageBody(
       onRefresh: () => refreshOrExplain(context, _search),
       children: [

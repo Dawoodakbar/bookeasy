@@ -654,3 +654,56 @@ Backend 548 of 548, app 448 of 448.
 - There is no way yet to change an email address or a name. With a wrong address, delete the
   account and sign up again
 - No code has gone through a real email service yet (part B)
+
+## New design: Liquid Glass (29 December 2026)
+
+The app looked a little old. It now has a modern look everywhere, with Apple's real Liquid Glass
+on iPhones that have it.
+
+### What's done
+- **Real glass** (iOS 26 or newer): the menu at the bottom, round buttons at the top, main
+  buttons, the Day and Week switch, and pop-ups
+- **Apple's own calendar and time wheels** for choosing a date or a time
+- **A new look on every page and device:** rounder cards, stronger headings, softer buttons, more
+  space, and times in even columns
+- Older iPhones, Android and the website have the same look without glass
+
+### How it was built
+1. First a small test: one page with real glass, to see if it works in Flutter.
+2. Then the shared parts (colours, buttons, pages, pop-ups), and then all screens.
+3. Pages were looked at on an iPhone 17 simulator, and some on an older iPhone SE simulator and
+   on the website.
+4. The server did not change.
+
+### Code patterns in the app
+
+**1. iOS draws the glass.** Flutter draws its own pixels and has no Liquid Glass. The add-on
+`cupertino_native_better` puts real iOS buttons and bars on top of the Flutter page.
+
+**2. One file decides.** `glass.dart` asks "does this phone have glass?". Screens only say
+`MainButton(label: 'Save')` and get the right button for the device.
+
+**3. The page keeps clear of the menu.** The page runs on behind the glass menu, so you see it
+shine through. `clearOfBars` adds space at the end, so the last item is never hidden.
+
+**4. Easy to use for everybody.** With VoiceOver on, the page stops above the menu, and the
+buttons in it are normal Flutter buttons. The same buttons are used with large text.
+
+### Problems and fixes
+| Problem | Fix |
+|---|---|
+| Forms started underneath the title | The space for the bars is now measured inside the page |
+| A form that jumps to a mistake hid that field behind the title | Pages no longer run on behind the title, they fade out below it. A test checks this |
+| VoiceOver cannot find glass buttons by touch above a list (a known problem in Flutter) | With VoiceOver on, those buttons are not glass |
+| The new details card pushed the buttons of an appointment off the screen | The card is more compact |
+
+### Test results
+App 456 of 456, of which 8 are new for the glass layout. The server did not change (548 of 548
+before).
+
+### What's left
+- Try it on a real iPhone, and with VoiceOver switched on. So far only the layout rule for
+  VoiceOver is tested
+- Not looked at on an Android phone yet
+- The add-on is made by other people, not by Apple or Flutter. Check it when iOS or Flutter
+  gets a big update
