@@ -30,7 +30,11 @@ It is not online yet: for now it runs on your own computer. See [the plan](docs/
 
 ## Screenshots
 
-Taken on an iPhone 18 Pro simulator. All names and practices are made up.
+All names and practices are made up.
+
+### iPhone
+
+Taken on an iPhone 18 Pro simulator. Four more are at the top of this page.
 
 <details>
 <summary><b>Accounts</b></summary>
@@ -98,6 +102,82 @@ Taken on an iPhone 18 Pro simulator. All names and practices are made up.
 
 </details>
 
+### Android
+
+Taken on an Android 16 emulator (Pixel 9).
+
+<details>
+<summary><b>Accounts</b></summary>
+
+<table>
+  <tr>
+    <td align="center" width="25%"><img src="docs/screenshots/android/login.png" alt="Log in on Android" width="200"><br>Log in</td>
+    <td align="center" width="25%"><img src="docs/screenshots/android/signup.png" alt="Create an account on Android" width="200"><br>Create an account</td>
+    <td align="center" width="25%"><img src="docs/screenshots/android/forgot.png" alt="Forgot password on Android" width="200"><br>Forgot password</td>
+    <td align="center" width="25%"><img src="docs/screenshots/android/account.png" alt="Your account on Android" width="200"><br>Your account</td>
+  </tr>
+  <tr>
+    <td align="center" width="25%"><img src="docs/screenshots/android/delete-account.png" alt="Delete account on Android" width="200"><br>Delete account</td>
+  </tr>
+</table>
+
+</details>
+
+<details>
+<summary><b>Customer</b></summary>
+
+<table>
+  <tr>
+    <td align="center" width="25%"><img src="docs/screenshots/android/customer-home.png" alt="Find a dentist on Android" width="200"><br>Find a dentist</td>
+    <td align="center" width="25%"><img src="docs/screenshots/android/code.png" alt="Enter a practice code on Android" width="200"><br>Enter a practice code</td>
+    <td align="center" width="25%"><img src="docs/screenshots/android/practice.png" alt="Choose a service on Android" width="200"><br>Choose a service</td>
+    <td align="center" width="25%"><img src="docs/screenshots/android/choose-staff.png" alt="Choose who on Android" width="200"><br>Choose who</td>
+  </tr>
+  <tr>
+    <td align="center" width="25%"><img src="docs/screenshots/android/times.png" alt="Choose a time on Android" width="200"><br>Choose a time</td>
+    <td align="center" width="25%"><img src="docs/screenshots/android/check-and-book.png" alt="Check and book on Android" width="200"><br>Check and book</td>
+    <td align="center" width="25%"><img src="docs/screenshots/android/booked.png" alt="Booked on Android" width="200"><br>Booked</td>
+    <td align="center" width="25%"><img src="docs/screenshots/android/my-appointments.png" alt="My appointments on Android" width="200"><br>My appointments</td>
+  </tr>
+  <tr>
+    <td align="center" width="25%"><img src="docs/screenshots/android/appointment.png" alt="Appointment on Android" width="200"><br>Appointment</td>
+    <td align="center" width="25%"><img src="docs/screenshots/android/reschedule.png" alt="Reschedule on Android" width="200"><br>Reschedule</td>
+    <td align="center" width="25%"><img src="docs/screenshots/android/cancel.png" alt="Cancel on Android" width="200"><br>Cancel</td>
+  </tr>
+</table>
+
+</details>
+
+<details>
+<summary><b>Practice owner</b></summary>
+
+<table>
+  <tr>
+    <td align="center" width="25%"><img src="docs/screenshots/android/set-up-practice.png" alt="Set up a practice on Android" width="200"><br>Set up a practice</td>
+    <td align="center" width="25%"><img src="docs/screenshots/android/calendar-day.png" alt="Calendar on Android" width="200"><br>Calendar</td>
+    <td align="center" width="25%"><img src="docs/screenshots/android/calendar-week.png" alt="Week on Android" width="200"><br>Week</td>
+    <td align="center" width="25%"><img src="docs/screenshots/android/add-booking.png" alt="Add a booking on Android" width="200"><br>Add a booking</td>
+  </tr>
+  <tr>
+    <td align="center" width="25%"><img src="docs/screenshots/android/owner-appointment.png" alt="Appointment on Android" width="200"><br>Appointment</td>
+    <td align="center" width="25%"><img src="docs/screenshots/android/stats.png" alt="Stats on Android" width="200"><br>Stats</td>
+    <td align="center" width="25%"><img src="docs/screenshots/android/services.png" alt="Services on Android" width="200"><br>Services</td>
+    <td align="center" width="25%"><img src="docs/screenshots/android/edit-service.png" alt="Edit a service on Android" width="200"><br>Edit a service</td>
+  </tr>
+  <tr>
+    <td align="center" width="25%"><img src="docs/screenshots/android/staff.png" alt="Staff on Android" width="200"><br>Staff</td>
+    <td align="center" width="25%"><img src="docs/screenshots/android/staff-member.png" alt="Staff member on Android" width="200"><br>Staff member</td>
+    <td align="center" width="25%"><img src="docs/screenshots/android/edit-staff.png" alt="Edit staff on Android" width="200"><br>Edit staff</td>
+    <td align="center" width="25%"><img src="docs/screenshots/android/weekly-hours.png" alt="Weekly hours on Android" width="200"><br>Weekly hours</td>
+  </tr>
+  <tr>
+    <td align="center" width="25%"><img src="docs/screenshots/android/days-off.png" alt="Days off on Android" width="200"><br>Days off</td>
+    <td align="center" width="25%"><img src="docs/screenshots/android/practice-settings.png" alt="Practice on Android" width="200"><br>Practice</td>
+  </tr>
+</table>
+
+</details>
+
 ## Built with
 
 | Part | Made with |
@@ -136,6 +216,16 @@ To see it on an iPhone simulator (you need Xcode), open the simulator, leave the
 running, and type this in a second one:
 
 ```bash
+cd app
+flutter run
+```
+
+To see it on an Android emulator (you need Android Studio, or only its command-line tools), open
+the emulator and type this in the second terminal. The first line lets the emulator reach the
+backend on your computer:
+
+```bash
+adb reverse tcp:3100 tcp:3100
 cd app
 flutter run
 ```

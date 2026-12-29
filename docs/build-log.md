@@ -672,7 +672,8 @@ on iPhones that have it.
 1. First a small test: one page with real glass, to see if it works in Flutter.
 2. Then the shared parts (colours, buttons, pages, pop-ups), and then all screens.
 3. Pages were looked at on an iPhone 17 simulator, and some on an older iPhone SE simulator and
-   on the website.
+   on the website. Later almost every screen was looked at on an iPhone 18 Pro simulator and an
+   Android 16 emulator. Those pictures are in the README.
 4. The server did not change.
 
 ### Code patterns in the app
@@ -695,15 +696,18 @@ buttons in it are normal Flutter buttons. The same buttons are used with large t
 | Forms started underneath the title | The space for the bars is now measured inside the page |
 | A form that jumps to a mistake hid that field behind the title | Pages no longer run on behind the title, they fade out below it. A test checks this |
 | VoiceOver cannot find glass buttons by touch above a list (a known problem in Flutter) | With VoiceOver on, those buttons are not glass |
+| On Android and the website, the Day and Week switch seemed to show the wrong one as chosen | The chosen one is now dark, like everywhere else in the app |
+| The staff menu in the calendar had its text against the edge | It now uses the same style as the other fields |
+| Titles of pop-ups were as small as the text below them (not on glass) | They have a fixed size now |
 | The new details card pushed the buttons of an appointment off the screen | The card is more compact |
 
 ### Test results
-App 456 of 456, of which 8 are new for the glass layout. The server did not change (548 of 548
+App 459 of 459, of which 8 are new for the glass layout and 3 for the look without glass. The server did not change (548 of 548
 before).
 
 ### What's left
 - Try it on a real iPhone, and with VoiceOver switched on. So far only the layout rule for
   VoiceOver is tested
-- Not looked at on an Android phone yet
+- Try it on a real Android phone, and with TalkBack. So far only on an emulator
 - The add-on is made by other people, not by Apple or Flutter. Check it when iOS or Flutter
   gets a big update

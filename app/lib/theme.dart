@@ -10,6 +10,20 @@ ThemeData buildTheme() {
     borderRadius: BorderRadius.circular(16),
     borderSide: BorderSide(color: colors.outlineVariant),
   );
+  final fields = InputDecorationThemeData(
+    filled: true,
+    fillColor: colors.surfaceContainerLowest,
+    border: field,
+    enabledBorder: field,
+    disabledBorder: field,
+    focusedBorder: field.copyWith(
+      borderSide: BorderSide(color: colors.primary, width: 2),
+    ),
+    errorBorder: field.copyWith(borderSide: BorderSide(color: colors.error)),
+    focusedErrorBorder: field.copyWith(
+      borderSide: BorderSide(color: colors.error, width: 2),
+    ),
+  );
   final theme = ThemeData(
     colorScheme: colors,
     scaffoldBackgroundColor: colors.surfaceContainerLow,
@@ -33,22 +47,14 @@ ThemeData buildTheme() {
       barrierColor: Colors.black.withValues(alpha: 0.3),
       backgroundColor: colors.surfaceContainerLowest,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(32)),
-      titleTextStyle: text.titleLarge?.copyWith(color: colors.onSurface),
-    ),
-    inputDecorationTheme: InputDecorationThemeData(
-      filled: true,
-      fillColor: colors.surfaceContainerLowest,
-      border: field,
-      enabledBorder: field,
-      disabledBorder: field,
-      focusedBorder: field.copyWith(
-        borderSide: BorderSide(color: colors.primary, width: 2),
-      ),
-      errorBorder: field.copyWith(borderSide: BorderSide(color: colors.error)),
-      focusedErrorBorder: field.copyWith(
-        borderSide: BorderSide(color: colors.error, width: 2),
+      // Without a size here, the title would be as small as the text below it.
+      titleTextStyle: text.titleLarge?.copyWith(
+        fontSize: 22,
+        color: colors.onSurface,
       ),
     ),
+    inputDecorationTheme: fields,
+    dropdownMenuTheme: DropdownMenuThemeData(inputDecorationTheme: fields),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size(64, 52),
@@ -69,9 +75,10 @@ ThemeData buildTheme() {
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: SegmentedButton.styleFrom(
         minimumSize: const Size(64, 44),
-        backgroundColor: soft,
-        selectedBackgroundColor: colors.surfaceContainerLowest,
-        selectedForegroundColor: colors.onSurface,
+        backgroundColor: colors.surfaceContainerLowest,
+        foregroundColor: colors.onSurface,
+        selectedBackgroundColor: colors.primary,
+        selectedForegroundColor: colors.onPrimary,
         side: BorderSide(color: colors.secondaryContainer),
         textStyle: text.titleSmall,
       ),
